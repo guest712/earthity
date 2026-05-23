@@ -21,8 +21,7 @@ import type { LocaleStrings } from '../../lib/i18n/locale-strings';
 import { getCreatureInteractionRadiusMeters } from '../../lib/shared/game-engine';
 import { getDistance } from '../../lib/shared/game-utils';
 import { CLEANUP_SPOT_PLACE_MAX_DISTANCE_M } from '../../features/cleanupSpots/cleanupSpot.constants';
-import type { CleanupSpot } from '../../features/cleanupSpots/cleanupSpot.types';
-import type { MapLatLng } from '../../features/cleanupSpots/cleanupSpot.types';
+import type { CleanupSpot, MapLatLng } from '../../features/cleanupSpots/cleanupSpot.types';
 import type { Creature, DailyQuestKind, LanguageCode, Quest, SpawnedCreature } from '../../lib/shared/types';
 
 import { displayRewardMultiplier } from '../../features/cleanupSpots/cleanupReward';

@@ -4,6 +4,22 @@ export function getCleanupSpotMarkerStyle(
   spot: CleanupSpot,
   selected: boolean
 ): { backgroundColor: string; borderColor: string; borderWidth: number } {
+  if (spot.status === 'pending_review') {
+    return {
+      backgroundColor: selected ? 'rgba(120,160,220,0.45)' : 'rgba(80,120,200,0.28)',
+      borderColor: '#7aa8e8',
+      borderWidth: selected ? 2 : 1,
+    };
+  }
+
+  if (spot.status === 'pending_cleanup') {
+    return {
+      backgroundColor: selected ? 'rgba(220,180,80,0.45)' : 'rgba(200,150,60,0.28)',
+      borderColor: '#d0a040',
+      borderWidth: selected ? 2 : 1,
+    };
+  }
+
   if (selected) {
     return {
       backgroundColor: 'rgba(232,160,80,0.4)',

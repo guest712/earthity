@@ -2,6 +2,8 @@
 
 Справочник для следующих итераций. Пункты сгруппированы по ожидаемой сложности.
 
+**Миссия (кратко):** смотри вокруг → действуй → видишь пользу себе и среде → прогресс в игре. **Scope сейчас:** cleanup spots; остальные слои — ROADMAP фазы 3–5.
+
 **Карта фаз:** `ROADMAP.md`  
 **Документация (продукт, питч, бизнес):** `docs/README.md`  
 **Идеи без сроков:** `frankintsugi.ini`  
@@ -11,14 +13,25 @@
 
 ## Сейчас в фокусе (фаза 1)
 
-См. `ROADMAP.md`. Фаза 0 (EAS preview, доки, миграция 005) — **закрыта** май 2026.
+См. `ROADMAP.md`. Фаза 0 — **закрыта** май 2026.
 
-- [x] EAS preview APK: Hermes-бандл, `eas.json`, секреты, upload SHA-1 → Google Maps
-- [x] Миграция `005_cleanup_spots_select_cleaned_by.sql` (уборка чужой метки без ложной ошибки)
-- [x] Коммит EAS/release gate: `2618556` на `refactor/home-screen`
-- [ ] P3: удалить мёртвый REST-auth
-- [ ] GLB: политика git (тестовые wolf — ignore или LFS)
-- [ ] P2: отдельный Supabase prod, confirm email; отдельные тексты ошибок cleanup в UI
+**Приоритет спринта:**
+
+1. [ ] Расширить пилот (5+ тестеров, чеклист: auth, карта, метка+**фото**, уборка+**фото**, сейв)
+2. [ ] **Run миграции 006–007** на dev + prod Supabase
+3. [ ] Новый EAS build (фаза 2: камера, фото, pending)
+4. [ ] Скриншоты в `README.md` (5 кадров с телефона)
+5. [x] P3: удалить мёртвый REST-auth
+6. [x] **Фаза 2 (код):** фото метки + proof при clean + pending — см. `docs/SUPABASE.md`
+
+**Infra пилота — достаточно, не трогаем:**
+
+- [x] EAS preview → **Supabase prod** keys
+- [x] Локальный `.env` → Supabase **dev**
+- [x] Resend SMTP на prod, confirm email ON
+- [x] GLB: один рабочий ассет для нативного 3D (`assets/models/test_wolf1.glb`)
+
+**Отложено** → раздел ниже «Отложено».
 
 ---
 
@@ -28,10 +41,10 @@
 |--------|-----------|
 | Стек | React Native, Expo ~54, Expo Router, TypeScript |
 | Данные | Локально: AsyncStorage (`lib/storage`); облако: Supabase `saves` (JSONB) + `cleanup_spots` (карта), sync `lib/supabase/cloudSave.ts` |
-| Auth | Supabase email/password, `lib/auth/AuthContext.tsx`, экран `app/(auth)/login.tsx`, gate в `app/_layout.tsx` |
+| Auth | Supabase email/password; prod confirm ON; **автовход по ссылке отложен** — Sign in вручную после confirm |
 | Главный экран | `app/(app)/(tabs)/index.tsx` + `components/home/`, хуки `lib/home/` |
 | Карта / гео | `react-native-maps`, `expo-location`, хук `features/location/useLocationState` |
-| 3D / AR | Dev: `MapARSceneGate`, three-test; **preview APK без 3D** (см. `docs/EAS_RELEASE_3D_ROLLBACK.md`) |
+| 3D / AR | Dev: `MapARSceneGate`, three-test; preview APK без 3D в бандле (`docs/EAS_RELEASE_3D_ROLLBACK.md`) |
 | Раздача | EAS `preview` APK, `docs/DISTRIBUTION.md`, Maps key + upload SHA-1 |
 | i18n | `lib/i18n/`, несколько языков через `LanguageContext` |
 | Секреты | `.env` в gitignore: `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` (anon — публичный, RLS обязателен) |
@@ -49,11 +62,13 @@
 - [x] SQL-функции множителя (`004_cleanup_reward_multiplier.sql`) — дублируют формулу TS; применить в Supabase вручную.
 - [x] Проверено: два аккаунта видят одни метки; смена аккаунта не смешивает сейв (P1).
 - [x] Пилот APK: карта, логин, сейв; чужая метка → «убрал» + награда (после RLS **005** и SHA-1 Maps).
+- [x] Фикс ложного «3 active pins» при ошибке count / legacy `expires_at` (`cleanupSpots.ts` — нужен новый build).
 
 ## Карта / cleanup_spots — очередь
 
+- [x] **Фото + модерация (фаза 2):** `cleanupPhoto.ts`, pending, proof — миграции **006–007** в Supabase.
 - [ ] **Регионы:** `game_regions` или конфиг городов вместо константы Berlin в `cleanupSpot.constants.ts` + SQL.
-- [ ] **Фото при уборке:** Storage, камера-only — см. `validation_check.md` (фаза 2 roadmap).
+- [ ] **Report + karma:** см. `validation_check.md`.
 - [ ] **Рейды:** статус `in_raid`, группировка меток, UI «событие уборки».
 - [ ] **Серверная награда:** Edge Function при `mark cleaned` (античит множителя), пока награда только на клиенте.
 
@@ -76,16 +91,17 @@
 
 - [x] **Logout / смена аккаунта:** при `signOut` — `clearLocalGameSave` + `clearCloudSyncUserBinding`; при reconcile с другим `user_id` — сброс локали до merge. Автосейв home не пишет без `accessToken`.
 
-**P2 — перед релизом / prod**
+**P2 — prod (частично закрыто для пилота)**
 
-- [ ] **Confirm email** в Supabase Auth (сейчас удобно выключено для dev).
-- [ ] **Отдельные проекты** Supabase: dev и prod, разные ключи в `.env`.
-- [x] **`.env.example`** — имена переменных (Supabase + `GOOGLE_MAPS_API_KEY`).
-- [ ] Сверка **RLS** на `saves` после любых миграций (никаких policy «public read/write»).
+- [x] **Отдельные проекты** Supabase: dev (`.env`) + prod (EAS preview secrets).
+- [x] **Confirm email** на prod + Resend SMTP.
+- [ ] **Polish confirm:** deep link автовход (`earthity://auth/callback`, PKCE) — **отложено**; см. «Отложено».
+- [ ] Сверка **RLS** на `saves` после любых миграций.
+- [ ] Отдельные тексты ошибок cleanup в UI (не generic «Could not save marker»).
 
 **P3 — cleanup (не блокирует релиз)**
 
-- [ ] Удалить мёртвый REST-auth: `lib/api/authLogin.ts`, `lib/api/client.ts`, `lib/auth/tokenStorage.ts` (заменены Supabase SDK).
+- [x] Удалить мёртвый REST-auth: `lib/api/authLogin.ts`, `lib/api/client.ts`, `lib/auth/tokenStorage.ts` (заменены Supabase SDK).
 - [ ] Убрать или сократить dev-логи `[cloudSave]` в production-сборке (оставить только `__DEV__` — уже так; при желании единый флаг).
 
 **P4 — когда появятся рейтинги / мультиплеер**
@@ -112,7 +128,7 @@
 - [ ] Если захотеть убрать «запасные» `LANGS.en` / `'en'` в хуках до выбора языка — понадобится либо разнести хуки по вложенным компонентам после гардов, либо отложенная инициализация (сложнее по правилам хуков).
 - [ ] Статистика: экран `stats` скрыт из таббара; в профиле своя вкладка «статистика» — привести к одному сценарию навигации или общему компоненту.
 - [ ] Плагин `expo-notifications` в `app.json` / конфиге — сверка с документацией SDK при подготовке релизной сборки.
-- [ ] **GLB-ассеты** (`assets/models/*.glb`): решение по git (коммит / игнор / Git LFS) — **открытый вопрос**, ждёт решения.
+- [ ] **GLB-ассеты** — ~~открытый вопрос~~ **закрыто:** один `test_wolf1.glb` для нативного 3D; остальные удалены локально.
 - [ ] Карта: «спокойный» общий вид (стиль карты, полигоны, HUD) и лёгкие деревья поверх карты — **пошаговый план** в конце файла («Карта: спокойный общий вид + деревья»).
 
 ## Тяжело
@@ -140,10 +156,35 @@
 - [x] `.env.example`.
 - [x] Preview APK: установка, карта, auth, cleanup 2 игрока.
 - [ ] Скриншоты в `README.md` (5 кадров с телефона для питча)
-- [ ] Удалить `lib/api/authLogin.ts`, `lib/api/client.ts`, `lib/auth/tokenStorage.ts` (дублирует Supabase).
-- [ ] GLB: `assets/models/test_wolf*.glb` — в `.gitignore` или Git LFS + один production-ассет в репо.
+- [x] Удалить `lib/api/authLogin.ts`, `lib/api/client.ts`, `lib/auth/tokenStorage.ts` (дублирует Supabase).
+- [ ] GLB: один production-ассет в репо (`test_wolf1.glb`); лишние wolf — не коммитить.
 
-## Игровые петли (фаза 3 roadmap — одна за раз)
+---
+
+## Отложено (не в текущем спринте)
+
+| # | Тема | Заметки |
+|---|------|---------|
+| 1 | **Confirm deep link / автовход** | Код: `lib/auth/authRedirect.ts`, `createSessionFromUrl.ts`, `app/auth/callback.tsx`. Пилот: confirm по ссылке → **Sign in вручную**. Вернуться перед широким релизом. |
+| 2 | **Репутация домена / Resend** | Только транзакционные письма; поддомен `mail.*` — по желанию позже. |
+| 3 | **3D в release-бандле** | `MapARSceneGate` + `INCLUDE_MAP_3D_IN_RELEASE_BUNDLE`; отдельная ветка/эксперимент. |
+| 4 | **Деревья / декор карты** | Блок B в конце файла — после HUD polish. |
+| 5 | **Статистика:** дубль `stats` vs профиль | Низкий приоритет. |
+
+---
+
+## Repo hygiene (лишнее вне git / мёртвый код)
+
+| Что | Действие |
+|-----|----------|
+| `dist-export-test/`, `dist-export-test2/` | В `.gitignore` — не коммитить |
+| ~~`lib/api/*`, `tokenStorage.ts`~~ | **Удалено** |
+| ~~`hello-wave`, `external-link`, `collapsible`, `parallax-scroll-view`, `themed-*`~~ | **Удалено** (шаблон Expo, не использовались) |
+| ~~`PlayerModelPreviewPanel.tsx`~~ | **Удалено**; 3D-тест через `three-test` |
+| `scripts/merge-wolf-anims.mjs` | Одноразовый пайплайн GLB — оставить в `scripts/` |
+| `.E_plans_tasks/core.md` | Старые заметки/фидбек — не бэклог, можно не читать агенту |
+
+---
 
 | # | Петля | Файлы / заметки |
 |---|--------|------------------|
@@ -169,25 +210,15 @@
 
 ### Быстро правится (не 3D)
 
-| Файл | Правило | Суть |
-|------|---------|------|
-| `app/(tabs)/_layout.tsx` | `@typescript-eslint/no-unused-vars` | Неиспользуемые импорты: `useKeepAwake`, `Stack`. |
-| `components/home/HomeScreenDevTools.tsx` | `@typescript-eslint/no-unused-vars` | Неиспользуемый импорт `BIO_PICKUP_AMOUNT`. |
+_Пусто — последняя зачистка: `HomeMapLayer` import/no-duplicates, `MapARScene` unused import._
 
 ### 3D / AR — вернуться при доработке сцены
 
 | Файл | Правило | Суть |
 |------|---------|------|
-| `components/map/MapARScene.tsx` | `import/first` | Импорты в середине модуля (стр. ~46–47) — перенести наверх. |
-| `components/map/MapARScene.tsx` | `@typescript-eslint/no-unused-vars` | `DEBUG_PLAYER_AR_MODEL` объявлен, не используется. |
-| `components/map/MapARScene.tsx` | `react/no-unknown-property` | Пропсы вроде `position`, `args`, `transparent`, `depthWrite`, `side`, `visible`, `intensity` на JSX от R3F — ESLint не знает три-примитивы. |
-| `components/map/PlayerModelPreviewPanel.tsx` | `@typescript-eslint/no-require-imports`, `react/no-unknown-property` | `require()` для ассета; `rotation`, `intensity`, `position`. |
-| `components/three/CubePlaceholder.tsx` | `react/no-unknown-property` | `args` у примитива. |
-| `components/three/Model.tsx` | `react-hooks/exhaustive-deps` | Три `useEffect`: зависимости `idleClip` / `walkClip`; сложное выражение в массиве зависимостей. |
-| `components/three/Model.tsx` | `react/no-unknown-property` | `object`. |
-| `components/three/Scene3D.tsx` | `@typescript-eslint/no-require-imports`, `react/no-unknown-property` | Как у превью-панели. |
-
-Часть предупреждений по R3F обычно закрывают **локальным eslint-disable** на файл/блок или **расширением конфига** под `@react-three/fiber`, когда займётесь сценой снова.
+| `components/map/MapARScene.tsx` | `import/first`, `react/no-unknown-property`, … | R3F |
+| `components/three/CubePlaceholder.tsx` | `react/no-unknown-property` | R3F |
+**Техдолг (низкий приоритет):** R3F eslint-disable или конфиг `@react-three/fiber` при следующем заходе в AR.
 
 ---
 

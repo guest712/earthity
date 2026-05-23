@@ -36,6 +36,8 @@ export default function CleanupSpotSheet({
   onDeleteOwn,
 }: Props) {
   const isOwn = currentUserId != null && spot.userId === currentUserId;
+  const isCleaner = currentUserId != null && spot.cleanedBy === currentUserId;
+  const isPendingCleanup = spot.status === 'pending_cleanup';
   const multLabel = displayRewardMultiplier(spot.rewardMultiplier);
   const epicLine =
     spot.rewardTier === 'epic'
@@ -50,6 +52,26 @@ export default function CleanupSpotSheet({
       <View style={styles.card}>
         <Text style={styles.emoji}>🗑️</Text>
         <Text style={styles.title}>{t.cleanupSpotTitle}</Text>
+        {spot.status === 'pending_review' ? (
+          <>
+            <Text style={styles.pendingBadge}>{t.cleanupSpotPendingReview}</Text>
+            <Text style={styles.pendingHint}>{t.cleanupSpotPendingHint}</Text>
+          </>
+        ) : null}
+        {isPendingCleanup ? (
+          <>
+            <Text style={[styles.pendingBadge, styles.pendingCleanupBadge]}>
+              {t.cleanupSpotPendingCleanup}
+            </Text>
+            <Text style={styles.pendingHint}>
+              {isCleaner
+                ? t.cleanupSpotCleanerPendingHint
+                : isOwn
+                  ? t.cleanupSpotOwnerPendingCleanupHint
+                  : t.cleanupSpotPendingCleanupHint}
+            </Text>
+          </>
+        ) : null}
         <Text style={styles.body}>{spot.note ?? t.cleanupReportMessage}</Text>
         {epicLine ? (
           <Text
@@ -72,7 +94,7 @@ export default function CleanupSpotSheet({
           <Text style={styles.ownHint}>{t.cleanupSpotYourReport}</Text>
         ) : null}
 
-        {isOwn ? (
+        {isOwn && !isPendingCleanup ? (
           <TouchableOpacity
             style={[styles.btn, styles.btnDanger]}
             onPress={onDeleteOwn}
@@ -84,11 +106,12 @@ export default function CleanupSpotSheet({
               <Text style={styles.btnDangerText}>{t.cleanupSpotDelete}</Text>
             )}
           </TouchableOpacity>
-        ) : (
+        ) : null}
+        {!isOwn && !isPendingCleanup ? (
           <TouchableOpacity
             style={[styles.btn, styles.btnPrimary]}
             onPress={onMarkCleaned}
-            disabled={isSubmitting}
+            disabled={isSubmitting || spot.status !== 'open'}
           >
             {isSubmitting ? (
               <ActivityIndicator color="#0c120c" />
@@ -96,7 +119,7 @@ export default function CleanupSpotSheet({
               <Text style={styles.btnPrimaryText}>{t.cleanupSpotMarkCleaned}</Text>
             )}
           </TouchableOpacity>
-        )}
+        ) : null}
 
         <TouchableOpacity style={styles.btnGhost} onPress={onClose}>
           <Text style={styles.btnGhostText}>{t.creaturePopupClose}</Text>
@@ -132,6 +155,22 @@ const styles = StyleSheet.create({
     color: '#e8f5ea',
     textAlign: 'center',
     marginBottom: 8,
+  },
+  pendingBadge: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#9ec5f0',
+    marginBottom: 6,
+  },
+  pendingCleanupBadge: {
+    color: '#e8c070',
+  },
+  pendingHint: {
+    fontSize: 12,
+    color: 'rgba(158,197,240,0.85)',
+    textAlign: 'center',
+    marginBottom: 10,
+    lineHeight: 18,
   },
   body: {
     fontSize: 14,

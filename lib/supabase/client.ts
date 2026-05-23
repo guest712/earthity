@@ -27,9 +27,9 @@ export function getSupabase(): SupabaseClient {
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: false,
+      // Query ?code= survives Android intents; #access_token hash often does not.
+      flowType: 'pkce',
     },
-    // Hermes release: dynamic import('@opentelemetry/api') in supabase-js ≥2.106 breaks hermesc
-    tracePropagation: { enabled: false },
   });
   return client;
 }

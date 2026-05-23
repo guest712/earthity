@@ -47,10 +47,12 @@ function RootStackNav() {
   useEffect(() => {
     if (isHydrating || !navState?.key) return;
     const root = String(segments[0] ?? '');
+    const sub = String(segments[1] ?? '');
     const inAuth = root === '(auth)';
-    if (!accessToken && !inAuth) {
+    const inAuthCallback = root === 'auth' && sub === 'callback';
+    if (!accessToken && !inAuth && !inAuthCallback) {
       router.replace('/login' as Href);
-    } else if (accessToken && inAuth) {
+    } else if (accessToken && (inAuth || inAuthCallback)) {
       router.replace('/' as Href);
     }
   }, [accessToken, segments, isHydrating, navState?.key, router]);
@@ -65,6 +67,7 @@ function RootStackNav() {
     <Stack initialRouteName="(auth)" screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="(app)" />
+      <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
     </Stack>
   );
 }

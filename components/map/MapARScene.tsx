@@ -7,7 +7,6 @@ import {
   StyleSheet,
   View,
   type AppStateStatus,
-  type ViewStyle,
 } from 'react-native';
 import type MapView from 'react-native-maps';
 import {

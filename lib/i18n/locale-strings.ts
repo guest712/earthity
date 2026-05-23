@@ -108,6 +108,16 @@ export interface LocaleStrings {
   onboardingNext: string;
   onboardingStart: string;
   onboardingSkip: string;
+  onboardingWelcomeTitle: string;
+  onboardingWelcomeText: string;
+  onboardingDobriTitle: string;
+  onboardingDobriText: string;
+  onboardingHowTitle: string;
+  onboardingHowText: string;
+  onboardingSafetyTitle: string;
+  onboardingSafetyText: string;
+  onboardingPrincipleTitle: string;
+  onboardingPrincipleText: string;
   dropToastPrefix: string;
   questLockedNeed: string;
   questUnlockedToast: string;
@@ -150,6 +160,10 @@ export interface LocaleStrings {
   authErrorMissingApiUrl: string;
   authErrorBadCredentials: string;
   authErrorEmailNotConfirmed: string;
+  authCheckEmailTitle: string;
+  authCheckEmailMessage: string;
+  authCallbackFailedTitle: string;
+  authCallbackFailedMessage: string;
   authErrorEmailTaken: string;
   authErrorNetwork: string;
   authErrorUnknown: string;
@@ -161,6 +175,8 @@ export interface LocaleStrings {
   cleanupReportSuccess: string;
   cleanupReportNoLocation: string;
   cleanupReportError: string;
+  cleanupReportErrorMigration: string;
+  cleanupReportErrorDetail: string;
   cleanupSpotTitle: string;
   cleanupSpotMarkCleaned: string;
   cleanupSpotMarkCleanedConfirm: string;
@@ -177,4 +193,19 @@ export interface LocaleStrings {
   cleanupSpotEpicQuest: string;
   cleanupSpotRareQuest: string;
   cleanupSpotRewardHint: string;
+  cleanupPhotoPermissionDenied: string;
+  cleanupPhotoCancelled: string;
+  cleanupPhotoUploadFailed: string;
+  cleanupSpotPendingReview: string;
+  cleanupSpotPendingHint: string;
+  cleanupReportPendingSuccess: string;
+  cleanupReportPhotoHint: string;
+  cleanupMarkCleanedPhotoHint: string;
+  cleanupSpotPendingCleanup: string;
+  cleanupSpotPendingCleanupHint: string;
+  cleanupSpotCleanerPendingHint: string;
+  cleanupSpotOwnerPendingCleanupHint: string;
+  cleanupCleanupPendingSuccess: string;
+  cleanupRewardApprovedTitle: string;
+  cleanupRewardApprovedBody: string;
 }

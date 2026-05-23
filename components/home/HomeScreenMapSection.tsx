@@ -7,8 +7,6 @@ import type { MapPressEvent, Region } from 'react-native-maps';
 import type { ARObject } from '../map/mapAR.types';
 import MapARSceneGate from '../map/MapARSceneGate';
 import WorldMap from '../map/WorldMap';
-// Превью GLB под картой (рендер-бокс). Раскомментировать import + блок ниже для локального теста модели на Home.
-// import PlayerModelPreviewPanel from '../map/PlayerModelPreviewPanel';
 import HomeResourceStrip, { type HomeResourceStripProps } from './HomeResourceStrip';
 import HomeMapLayer, { type HomeMapLayerProps } from './HomeMapLayer';
 import { homeScreenStyles as styles, HOME_MAP_CHROME_PADDING } from './homeScreen.styles';
@@ -237,7 +235,6 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
           </ScrollView>
         </View>
       </View>
-      {/* <PlayerModelPreviewPanel /> */}
     </>
   );
 }

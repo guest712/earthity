@@ -11,12 +11,22 @@ import type { CleanupSpot, MapLatLng } from '../../features/cleanupSpots/cleanup
 import type { LocaleStrings } from '../i18n/locale-strings';
 import { getDistance } from '../shared/game-utils';
 import {
+  captureCleanupPhoto,
+  uploadProofPhoto,
+  uploadReportPhoto,
+} from '../supabase/cleanupPhoto';
+import {
+  claimCleanupReward,
   createCleanupSpotAt,
   deleteOwnCleanupSpot,
   fetchCleanupSpotsInBounds,
+  fetchInvolvedPendingCleanupInBounds,
+  fetchOwnActiveCleanupSpots,
+  fetchOwnPendingCleanupSpotsInBounds,
+  fetchUnclaimedCleanupRewards,
   getCurrentAuthUserId,
-  markCleanupSpotCleaned,
   regionToCleanupBounds,
+  submitCleanupProof,
 } from '../supabase/cleanupSpots';
 import { isSupabaseConfigured } from '../supabase/client';
 
@@ -34,6 +44,33 @@ type Args = {
   onGrantCleanupReward: (grant: CleanupRewardGrant) => void;
 };
 
+function alertCleanupSaveError(
+  t: LocaleStrings,
+  errorCode: string | null | undefined,
+  detail: string | null | undefined
+) {
+  if (errorCode === 'schema_outdated') {
+    Alert.alert(t.cleanupReportError, t.cleanupReportErrorMigration);
+    return;
+  }
+  const body = detail ? t.cleanupReportErrorDetail.replace('{detail}', detail) : undefined;
+  Alert.alert(t.cleanupReportError, body);
+}
+
+function mergeSpotsById(...lists: CleanupSpot[][]): CleanupSpot[] {
+  const byId = new Map<string, CleanupSpot>();
+  for (const list of lists) {
+    for (const spot of list) {
+      byId.set(spot.id, spot);
+    }
+  }
+  return Array.from(byId.values());
+}
+
+function newReportFileId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function useCleanupSpotsMap({
   t,
   location,
@@ -49,15 +86,39 @@ export function useCleanupSpotsMap({
   const [draftCoordinate, setDraftCoordinate] = useState<MapLatLng | null>(null);
   const fetchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const refreshSpots = useCallback(async (region: Region) => {
-    if (!isSupabaseConfigured()) {
-      setSpots([]);
-      return;
+  const claimUnclaimedCleanupRewards = useCallback(async () => {
+    const userId = await getCurrentAuthUserId();
+    if (!userId) return;
+
+    const unclaimed = await fetchUnclaimedCleanupRewards(userId);
+    if (unclaimed.length === 0) return;
+
+    for (const spot of unclaimed) {
+      onGrantCleanupReward(computeCleanupCleaningRewards(spot));
+      await claimCleanupReward(spot.id);
     }
-    const bounds = regionToCleanupBounds(region);
-    const rows = await fetchCleanupSpotsInBounds(bounds);
-    setSpots(rows);
-  }, []);
+
+    Alert.alert(t.cleanupRewardApprovedTitle, t.cleanupRewardApprovedBody);
+  }, [onGrantCleanupReward, t]);
+
+  const refreshSpots = useCallback(
+    async (region: Region) => {
+      if (!isSupabaseConfigured()) {
+        setSpots([]);
+        return;
+      }
+      const bounds = regionToCleanupBounds(region);
+      const userId = await getCurrentAuthUserId();
+      const [publicSpots, pendingOwn, pendingCleanup] = await Promise.all([
+        fetchCleanupSpotsInBounds(bounds),
+        userId ? fetchOwnPendingCleanupSpotsInBounds(userId, bounds) : Promise.resolve([]),
+        userId ? fetchInvolvedPendingCleanupInBounds(userId, bounds) : Promise.resolve([]),
+      ]);
+      setSpots(mergeSpotsById(publicSpots, pendingOwn, pendingCleanup));
+      await claimUnclaimedCleanupRewards();
+    },
+    [claimUnclaimedCleanupRewards]
+  );
 
   const exitPlacementMode = useCallback(() => {
     setPlacementMode(false);
@@ -116,7 +177,7 @@ export function useCleanupSpotsMap({
         return;
       }
 
-      Alert.alert(t.cleanupReportTitle, t.cleanupReportMessage, [
+      Alert.alert(t.cleanupReportTitle, `${t.cleanupReportMessage}\n\n${t.cleanupReportPhotoHint}`, [
         { text: t.cleanupReportCancel, style: 'cancel' },
         {
           text: t.cleanupReportConfirm,
@@ -124,26 +185,52 @@ export function useCleanupSpotsMap({
             void (async () => {
               setIsSubmitting(true);
               try {
-                const { spot, error, errorCode } = await createCleanupSpotAt(
-                  coord.latitude,
-                  coord.longitude,
-                  t.cleanupReportMessage
-                );
-                if (errorCode === 'active_limit') {
-                  Alert.alert(t.cleanupReportActiveLimitTitle, t.cleanupReportActiveLimitBody);
-                  return;
-                }
-                if (error || !spot) {
+                const userId = await getCurrentAuthUserId();
+                if (!userId) {
                   Alert.alert(t.cleanupReportError);
                   return;
                 }
+
+                const capture = await captureCleanupPhoto();
+                if (!capture.ok) {
+                  if (capture.reason === 'denied') {
+                    Alert.alert(t.cleanupSpotTitle, t.cleanupPhotoPermissionDenied);
+                  }
+                  return;
+                }
+
+                const upload = await uploadReportPhoto(userId, newReportFileId(), capture.uri);
+                if ('error' in upload) {
+                  Alert.alert(t.cleanupPhotoUploadFailed, upload.error);
+                  return;
+                }
+
+                const { spot, error, errorCode } = await createCleanupSpotAt(
+                  coord.latitude,
+                  coord.longitude,
+                  upload.path,
+                  t.cleanupReportMessage
+                );
+                if (errorCode === 'active_limit') {
+                  const ownActive = await fetchOwnActiveCleanupSpots(userId);
+                  if (ownActive.length > 0) {
+                    setSpots((prev) => mergeSpotsById(prev, ownActive));
+                  }
+                  const limitBody = t.cleanupReportActiveLimitBody.replace(
+                    '{count}',
+                    String(ownActive.length > 0 ? ownActive.length : 3)
+                  );
+                  Alert.alert(t.cleanupReportActiveLimitTitle, limitBody);
+                  return;
+                }
+                if (error || !spot) {
+                  alertCleanupSaveError(t, errorCode, error);
+                  return;
+                }
                 exitPlacementMode();
-                setSpots((prev) => {
-                  const without = prev.filter((s) => s.id !== spot.id);
-                  return [spot, ...without];
-                });
+                setSpots((prev) => mergeSpotsById(prev, [spot]));
                 setSelectedSpot(spot);
-                Alert.alert(t.cleanupReportSuccess);
+                Alert.alert(t.cleanupSpotPendingReview, t.cleanupReportPendingSuccess);
                 if (mapRegion) {
                   await refreshSpots(mapRegion);
                 }
@@ -178,7 +265,7 @@ export function useCleanupSpotsMap({
       return;
     }
     submitPlacementAt(draftCoordinate);
-  }, [draftCoordinate, submitPlacementAt, t.cleanupPlacementPickFirst]);
+  }, [draftCoordinate, submitPlacementAt, t]);
 
   const onPressReportTrash = useCallback(() => {
     if (!location) {
@@ -214,34 +301,67 @@ export function useCleanupSpotsMap({
   const markSelectedCleaned = useCallback(() => {
     if (!selectedSpot) return;
 
-    Alert.alert(t.cleanupSpotTitle, t.cleanupSpotMarkCleanedConfirm, [
-      { text: t.no, style: 'cancel' },
-      {
-        text: t.yes,
-        onPress: () => {
-          void (async () => {
-            setIsSubmitting(true);
-            try {
-              const { ok } = await markCleanupSpotCleaned(selectedSpot.id);
-              if (!ok) {
-                Alert.alert(t.cleanupReportError);
-                return;
+    Alert.alert(
+      t.cleanupSpotMarkCleanedConfirm,
+      t.cleanupMarkCleanedPhotoHint,
+      [
+        { text: t.no, style: 'cancel' },
+        {
+          text: t.yes,
+          onPress: () => {
+            void (async () => {
+              setIsSubmitting(true);
+              try {
+                const userId = await getCurrentAuthUserId();
+                if (!userId) {
+                  Alert.alert(t.cleanupReportError);
+                  return;
+                }
+
+                const capture = await captureCleanupPhoto();
+                if (!capture.ok) {
+                  if (capture.reason === 'denied') {
+                    Alert.alert(t.cleanupSpotTitle, t.cleanupPhotoPermissionDenied);
+                  }
+                  return;
+                }
+
+                const upload = await uploadProofPhoto(userId, selectedSpot.id, capture.uri);
+                if ('error' in upload) {
+                  Alert.alert(t.cleanupPhotoUploadFailed, upload.error);
+                  return;
+                }
+
+                const { ok, error: cleanError } = await submitCleanupProof(
+                  selectedSpot.id,
+                  upload.path
+                );
+                if (!ok) {
+                  alertCleanupSaveError(
+                    t,
+                    cleanError?.includes('proof') ||
+                      cleanError?.includes('column') ||
+                      cleanError?.includes('pending_cleanup')
+                      ? 'schema_outdated'
+                      : null,
+                    cleanError
+                  );
+                  return;
+                }
+                setSelectedSpot(null);
+                Alert.alert(t.cleanupSpotPendingCleanup, t.cleanupCleanupPendingSuccess);
+                if (mapRegion) {
+                  await refreshSpots(mapRegion);
+                }
+              } finally {
+                setIsSubmitting(false);
               }
-              onGrantCleanupReward(computeCleanupCleaningRewards(selectedSpot));
-              setSpots((prev) => prev.filter((s) => s.id !== selectedSpot.id));
-              setSelectedSpot(null);
-              Alert.alert(t.cleanupSpotCleanedSuccess);
-              if (mapRegion) {
-                await refreshSpots(mapRegion);
-              }
-            } finally {
-              setIsSubmitting(false);
-            }
-          })();
+            })();
+          },
         },
-      },
-    ]);
-  }, [mapRegion, onGrantCleanupReward, refreshSpots, selectedSpot, t]);
+      ]
+    );
+  }, [mapRegion, refreshSpots, selectedSpot, t]);
 
   const deleteSelectedOwnSpot = useCallback(() => {
     if (!selectedSpot) return;

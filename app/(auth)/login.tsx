@@ -31,9 +31,11 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [checkEmailSent, setCheckEmailSent] = useState(false);
 
   const onSubmit = useCallback(async () => {
     setErrorKey(null);
+    setCheckEmailSent(false);
     const trimmed = email.trim();
     if (!EMAIL_RE.test(trimmed)) {
       setErrorKey('invalid_email');
@@ -46,7 +48,10 @@ export default function LoginScreen() {
     setSubmitting(true);
     try {
       if (mode === 'sign_up') {
-        await signUp(trimmed, password);
+        const result = await signUp(trimmed, password);
+        if (result === 'confirmation_email_sent') {
+          setCheckEmailSent(true);
+        }
       } else {
         await signIn(trimmed, password);
       }
@@ -126,6 +131,15 @@ export default function LoginScreen() {
             editable={!submitting}
           />
 
+          {checkEmailSent ? (
+            <View style={styles.successBox}>
+              <Text style={styles.successTitle}>{t.authCheckEmailTitle}</Text>
+              <Text style={[styles.successMessage, { color: palette.icon }]}>
+                {t.authCheckEmailMessage}
+              </Text>
+            </View>
+          ) : null}
+
           {errorText ? <Text style={styles.error}>{errorText}</Text> : null}
 
           <Pressable
@@ -149,6 +163,7 @@ export default function LoginScreen() {
             style={styles.switchMode}
             onPress={() => {
               setErrorKey(null);
+              setCheckEmailSent(false);
               setMode((prev) => (prev === 'sign_in' ? 'sign_up' : 'sign_in'));
             }}
             disabled={submitting}
@@ -188,6 +203,24 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 14,
     fontSize: 14,
+  },
+  successBox: {
+    backgroundColor: 'rgba(90, 173, 106, 0.15)',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 14,
+  },
+  successTitle: {
+    color: '#3d8f4d',
+    fontSize: 16,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  successMessage: {
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
   },
   button: {
     backgroundColor: '#5aad6a',

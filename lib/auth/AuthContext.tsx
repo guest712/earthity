@@ -1,15 +1,20 @@
+import * as Linking from 'expo-linking';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
+import { getAuthRedirectUrl } from './authRedirect';
 import { AuthError, mapSupabaseAuthError } from './authErrors';
+import { createSessionFromUrl } from './createSessionFromUrl';
 import { clearCloudSyncUserBinding, resetCloudSyncSession } from '../supabase/cloudSave';
 import { clearLocalGameSave } from '../storage/storage';
 import { getSupabase, isSupabaseConfigured } from '../supabase/client';
+
+export type SignUpResult = 'signed_in' | 'confirmation_email_sent';
 
 type AuthContextValue = {
   accessToken: string | null;
   isHydrating: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string) => Promise<SignUpResult>;
   signOut: () => Promise<void>;
 };
 
@@ -48,6 +53,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+
+    const handleUrl = async (url: string | null) => {
+      if (!url) return;
+      try {
+        const ok = await createSessionFromUrl(url);
+        if (!ok) return;
+        const {
+          data: { session },
+        } = await getSupabase().auth.getSession();
+        setAccessToken(session?.access_token ?? null);
+      } catch (e) {
+        if (__DEV__) console.warn('[auth] deep link session failed', e);
+      }
+    };
+
+    void Linking.getInitialURL().then(handleUrl);
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      void handleUrl(url);
+    });
+    return () => sub.remove();
+  }, []);
+
   const signIn = useCallback(async (email: string, password: string) => {
     if (!isSupabaseConfigured()) {
       throw new AuthError('missing_supabase_env');
@@ -61,7 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAccessToken(data.session?.access_token ?? null);
   }, []);
 
-  const signUp = useCallback(async (email: string, password: string) => {
+  const signUp = useCallback(async (email: string, password: string): Promise<SignUpResult> => {
     if (!isSupabaseConfigured()) {
       throw new AuthError('missing_supabase_env');
     }
@@ -69,12 +98,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { data, error } = await supabase.auth.signUp({
       email: email.trim().toLowerCase(),
       password,
+      options: { emailRedirectTo: getAuthRedirectUrl() },
     });
     if (error) throw mapSupabaseAuthError(error);
-    if (!data.session?.access_token) {
-      throw new AuthError('email_not_confirmed');
+    if (data.session?.access_token) {
+      setAccessToken(data.session.access_token);
+      return 'signed_in';
     }
-    setAccessToken(data.session.access_token);
+    return 'confirmation_email_sent';
   }, []);
 
   const signOut = useCallback(async () => {

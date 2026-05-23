@@ -35,6 +35,12 @@
         }
       ],
       [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Earthity needs the camera for cleanup photo proof."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",

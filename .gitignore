@@ -9,6 +9,8 @@ node_modules/
 # Expo
 .expo/
 dist/
+dist-export-test/
+dist-export-test2/
 web-build/
 /build
 expo-env.d.ts

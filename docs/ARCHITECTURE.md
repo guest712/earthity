@@ -1,6 +1,6 @@
 # Earthity — архитектура
 
-Технический обзор для разработчиков. Продуктовый контекст: [PRODUCT.md](./PRODUCT.md).
+Технический обзор для разработчиков. **Миссия и scope продукта:** [PRODUCT.md](./PRODUCT.md) (north star vs MVP).
 
 ---
 
@@ -189,11 +189,11 @@ sequenceDiagram
 
 ## Известный техдолг
 
-- Мёртвый REST: `lib/api/authLogin.ts`, `lib/api/client.ts`, `lib/auth/tokenStorage.ts`
+- ~~REST-auth `lib/api/*`, `tokenStorage.ts`~~ — удалено
 - `stats` и `achievements` — скрыты из таббара, дубли с профилем
-- ESLint warnings на R3F-компонентах (~38)
-- GLB в git не решён
+- ESLint warnings на R3F-компонентах (не блокирует)
 - Центр города — константа Berlin
+- Confirm deep link polish — отложено (см. бэклог)
 
 ---
 

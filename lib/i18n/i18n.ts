@@ -57,7 +57,7 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     achievementsTitle: 'Достижения',
     achievementsOpened: 'открыто',
     achievementsCatFirst: '🌱 Первые шаги',
-    achievementsCatEco: '🌍 Эко-воин',
+    achievementsCatEco: '🌍 Эко-герой',
     achievementsCatHome: '🏠 Домашний герой',
     achievementsCatAhimsa: '☯ Ахимса',
     achievementsCatLegend: '⭐ Легендарные',
@@ -81,7 +81,7 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     statsStreak: 'Дней подряд',
     statsImpact: 'Твой вклад',
     statsImpactTextLitter: 'Ты убрал примерно {kg} кг мусора.',
-    statsImpactTextCreatures: 'Это {count} существ которые не отравились.',
+    statsImpactTextCreatures: 'Это {count} существ, которые не отравились.',
     statsMotto: '☯  Каждое дело важно',
     tabDiary: 'Дневник',
     alertTooFarFeed: 'Подойдите ближе, чтобы подобрать корм 🥕',
@@ -108,6 +108,21 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     onboardingNext: 'Далее →',
     onboardingStart: '🌱 Начать',
     onboardingSkip: 'Пропустить',
+    onboardingWelcomeTitle: 'Добро пожаловать\nв Earthity',
+    onboardingWelcomeText:
+      'Смотри вокруг, а не только в экран. Добрые дела в реальном мире становятся игрой — для людей, животных и планеты.',
+    onboardingDobriTitle: 'Что такое Добрики?',
+    onboardingDobriText:
+      'Добрики — внутренняя валюта Earthity. Их нельзя купить. Только заработать реальными добрыми делами.',
+    onboardingHowTitle: 'Как это работает?',
+    onboardingHowText:
+      'Открой карту. Увидь, что нужно рядом. Сделай в реальном мире. Получи добрики.',
+    onboardingSafetyTitle: 'Правила безопасности',
+    onboardingSafetyText:
+      'Не трогай подозрительные предметы — вызови службы.\nВыполняй квесты только в безопасных местах.\nПомощь людям — только публично и днём.',
+    onboardingPrincipleTitle: 'Наш принцип',
+    onboardingPrincipleText:
+      'Ахимса — ненасилие по отношению к людям, животным и природе. Это основа всего, что мы делаем.',
     dropToastPrefix: '✨ Получено:',
     questLockedNeed: 'Нужно',
     questUnlockedToast: '🔓 Квест открыт!',
@@ -149,7 +164,13 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     authErrorShortPassword: 'Пароль не короче 6 символов',
     authErrorMissingApiUrl: 'Не задан Supabase (.env: EXPO_PUBLIC_SUPABASE_URL и ANON_KEY)',
     authErrorBadCredentials: 'Неверный email или пароль',
-    authErrorEmailNotConfirmed: 'Подтвердите email или отключите Confirm email в Supabase',
+    authErrorEmailNotConfirmed: 'Подтвердите email по ссылке из письма, затем войдите',
+    authCheckEmailTitle: 'Проверьте почту',
+    authCheckEmailMessage:
+      'Мы отправили ссылку для подтверждения. Откройте её на этом телефоне — Earthity войдёт автоматически.',
+    authCallbackFailedTitle: 'Не удалось войти по ссылке',
+    authCallbackFailedMessage:
+      'Зарегистрируйтесь снова и откройте новое письмо, либо войдите вручную после подтверждения email.',
     authErrorEmailTaken: 'Этот email уже зарегистрирован',
     authErrorNetwork: 'Нет сети или сервер недоступен',
     authErrorUnknown: 'Не удалось войти',
@@ -159,12 +180,15 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
       'Здесь мусор — нужно убрать. Метку увидят другие игроки. Действует 7 дней, не больше 3 активных меток.',
     cleanupReportActiveLimitTitle: 'Лимит меток',
     cleanupReportActiveLimitBody:
-      'У вас уже 3 активные метки. Закройте старые или дождитесь, пока они снимутся (7 дней).',
+      'У вас уже {count} активных меток. Отдалите карту, чтобы найти свои, нажмите на метку и удалите — или подождите 7 дней.',
     cleanupReportConfirm: 'Оставить метку',
     cleanupReportCancel: 'Отмена',
     cleanupReportSuccess: 'Метка на карте для других игроков',
     cleanupReportNoLocation: 'Нет GPS — включите геолокацию',
     cleanupReportError: 'Не удалось сохранить метку',
+    cleanupReportErrorMigration:
+      'Примените миграции 006–010 в Supabase SQL Editor (docs/SUPABASE.md), затем перезапустите приложение.',
+    cleanupReportErrorDetail: 'Подробности: {detail}',
     cleanupSpotTitle: 'Нужна уборка',
     cleanupSpotMarkCleaned: 'Отметить как убранное',
     cleanupSpotMarkCleanedConfirm: 'Вы убрали мусор в этом месте?',
@@ -179,6 +203,24 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     cleanupSpotEpicQuest: 'Эпический квест: награда ×{mult}',
     cleanupSpotRareQuest: 'Редкая уборка: награда ×{mult}',
     cleanupSpotRewardHint: 'За уборку: +{dobri} 🪙  +{xp} ✨',
+    cleanupPhotoPermissionDenied: 'Нужен доступ к камере — снимите место с мусором.',
+    cleanupPhotoCancelled: 'Без фото метка не создаётся.',
+    cleanupPhotoUploadFailed: 'Не удалось загрузить фото. Проверьте сеть.',
+    cleanupSpotPendingReview: 'На проверке',
+    cleanupSpotPendingHint: 'Метку видите только вы. После одобрения она появится у всех на карте.',
+    cleanupReportPendingSuccess: 'Метка отправлена на проверку. Мы одобрим — и она появится на карте.',
+    cleanupReportPhotoHint: 'Сфотографируйте мусор с камеры (не из галереи).',
+    cleanupMarkCleanedPhotoHint: 'Сфотографируйте место после уборки.',
+    cleanupSpotPendingCleanup: 'Уборка на проверке',
+    cleanupSpotPendingCleanupHint: 'Фото уборки проверяется модератором.',
+    cleanupSpotCleanerPendingHint:
+      'Фото отправлено. Награда придёт после одобрения — откройте карту позже.',
+    cleanupSpotOwnerPendingCleanupHint:
+      'Кто-то отправил фото уборки. Метка скроется для других до проверки.',
+    cleanupCleanupPendingSuccess:
+      'Фото уборки отправлено на проверку. Награда — после одобрения в Supabase.',
+    cleanupRewardApprovedTitle: 'Уборка одобрена!',
+    cleanupRewardApprovedBody: 'Награда за проверенную уборку начислена.',
   },
 
   de: {
@@ -236,7 +278,7 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     achievementsTitle: 'Erfolge',
     achievementsOpened: 'freigeschaltet',
     achievementsCatFirst: '🌱 Erste Schritte',
-    achievementsCatEco: '🌍 Öko-Krieger',
+    achievementsCatEco: '🌍 Öko-Helfer',
     achievementsCatHome: '🏠 Held des Hauses',
     achievementsCatAhimsa: '☯ Ahimsa',
     achievementsCatLegend: '⭐ Legendär',
@@ -260,7 +302,7 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     statsStreak: 'Tage in Folge',
     statsImpact: 'Dein Beitrag',
     statsImpactTextLitter: 'Du hast etwa {kg} kg Müll aufgehoben.',
-    statsImpactTextCreatures: 'Das sind {count} Lebewesen die nicht vergiftet wurden.',
+    statsImpactTextCreatures: 'Das sind {count} Lebewesen, die nicht vergiftet wurden.',
     statsMotto: '☯  Jede Tat zählt',
     tabDiary: 'Tagebuch',
     alertTooFarFeed: 'Komm näher, um das Futter aufzuheben 🥕',
@@ -287,6 +329,21 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     onboardingNext: 'Weiter →',
     onboardingStart: '🌱 Starten',
     onboardingSkip: 'Überspringen',
+    onboardingWelcomeTitle: 'Willkommen\nbei Earthity',
+    onboardingWelcomeText:
+      'Schau nach draußen, nicht nur auf den Bildschirm. Gute Taten in der echten Welt werden zum Spiel — für Menschen, Tiere und den Planeten.',
+    onboardingDobriTitle: 'Was sind Dobriki?',
+    onboardingDobriText:
+      'Dobriki sind die interne Währung von Earthity. Man kann sie nicht kaufen. Nur durch echte gute Taten verdienen.',
+    onboardingHowTitle: 'Wie funktioniert es?',
+    onboardingHowText:
+      'Öffne die Karte. Sieh, was in der Nähe wichtig ist. Tu es in der echten Welt. Erhalte Dobriki.',
+    onboardingSafetyTitle: 'Sicherheitsregeln',
+    onboardingSafetyText:
+      'Berühre keine verdächtigen Gegenstände — ruf die Behörden.\nErledige Quests nur an sicheren Orten.\nHilf Menschen nur öffentlich und tagsüber.',
+    onboardingPrincipleTitle: 'Unser Prinzip',
+    onboardingPrincipleText:
+      'Ahimsa — Gewaltlosigkeit gegenüber Menschen, Tieren und der Natur. Das ist die Grundlage von allem, was wir tun.',
     dropToastPrefix: '✨ Erhalten:',
     questLockedNeed: 'Benötigt',
     questUnlockedToast: '🔓 Quest freigeschaltet!',
@@ -328,7 +385,13 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     authErrorShortPassword: 'Passwort mindestens 6 Zeichen',
     authErrorMissingApiUrl: 'Supabase fehlt (.env: EXPO_PUBLIC_SUPABASE_URL und ANON_KEY)',
     authErrorBadCredentials: 'E-Mail oder Passwort falsch',
-    authErrorEmailNotConfirmed: 'E-Mail bestätigen oder Confirm email in Supabase aus',
+    authErrorEmailNotConfirmed: 'Bestätige die E-Mail per Link, dann melde dich an',
+    authCheckEmailTitle: 'E-Mail prüfen',
+    authCheckEmailMessage:
+      'Wir haben einen Bestätigungslink gesendet. Öffne ihn auf diesem Gerät — Earthity meldet sich automatisch an.',
+    authCallbackFailedTitle: 'Anmeldung per Link fehlgeschlagen',
+    authCallbackFailedMessage:
+      'Registriere dich erneut und öffne die neue E-Mail, oder melde dich nach der Bestätigung manuell an.',
     authErrorEmailTaken: 'Diese E-Mail ist bereits registriert',
     authErrorNetwork: 'Kein Netzwerk oder Server nicht erreichbar',
     authErrorUnknown: 'Anmeldung fehlgeschlagen',
@@ -338,19 +401,22 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
       'Hier liegt Müll — Aufräumen nötig. Andere sehen die Markierung. 7 Tage gültig, max. 3 aktive Markierungen.',
     cleanupReportActiveLimitTitle: 'Markierungslimit',
     cleanupReportActiveLimitBody:
-      'Du hast bereits 3 aktive Markierungen. Schließe alte oder warte 7 Tage.',
+      'Du hast bereits {count} aktive Markierungen. Karte verkleinern, deine finden, antippen und löschen — oder 7 Tage warten.',
     cleanupReportConfirm: 'Markierung setzen',
     cleanupReportCancel: 'Abbrechen',
     cleanupReportSuccess: 'Markierung für andere Spieler sichtbar',
     cleanupReportNoLocation: 'Kein GPS — Standort aktivieren',
     cleanupReportError: 'Markierung konnte nicht gespeichert werden',
+    cleanupReportErrorMigration:
+      'Migrationen 006–010 im Supabase SQL Editor ausführen (docs/SUPABASE.md), dann App neu starten.',
+    cleanupReportErrorDetail: 'Details: {detail}',
     cleanupSpotTitle: 'Aufräumen nötig',
     cleanupSpotMarkCleaned: 'Als erledigt markieren',
-    cleanupSpotMarkCleanedConfirm: 'Haben Sie hier aufgeräumt?',
+    cleanupSpotMarkCleanedConfirm: 'Hast du hier aufgeräumt?',
     cleanupSpotCleanedSuccess: 'Danke! Ort als erledigt markiert',
-    cleanupSpotYourReport: 'Ihre Markierung',
+    cleanupSpotYourReport: 'Deine Markierung',
     cleanupSpotDelete: 'Markierung entfernen',
-    cleanupSpotDeleteConfirm: 'Ihre Markierung von der Karte löschen?',
+    cleanupSpotDeleteConfirm: 'Deine Markierung von der Karte löschen?',
     cleanupPlacementHint: 'Tippe in den grünen Kreis (~80 m). ✓ setzen, ✕ abbrechen.',
     cleanupPlacementTooFarTitle: 'Zu weit',
     cleanupPlacementTooFarBody: 'Wähle einen Punkt näher bei dir — im grünen Kreis.',
@@ -358,6 +424,24 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     cleanupSpotEpicQuest: 'Epische Quest: Belohnung ×{mult}',
     cleanupSpotRareQuest: 'Seltene Reinigung: Belohnung ×{mult}',
     cleanupSpotRewardHint: 'Für Aufräumen: +{dobri} 🪙  +{xp} ✨',
+    cleanupPhotoPermissionDenied: 'Kamerazugriff nötig — fotografiere den Müll vor Ort.',
+    cleanupPhotoCancelled: 'Ohne Foto wird keine Markierung erstellt.',
+    cleanupPhotoUploadFailed: 'Foto-Upload fehlgeschlagen. Netz prüfen.',
+    cleanupSpotPendingReview: 'In Prüfung',
+    cleanupSpotPendingHint: 'Nur du siehst diese Markierung. Nach Freigabe erscheint sie für alle.',
+    cleanupReportPendingSuccess: 'Markierung zur Prüfung gesendet. Nach Freigabe sichtbar für alle.',
+    cleanupReportPhotoHint: 'Fotografiere den Müll mit der Kamera (nicht aus der Galerie).',
+    cleanupMarkCleanedPhotoHint: 'Fotografiere den Ort nach dem Aufräumen.',
+    cleanupSpotPendingCleanup: 'Reinigung in Prüfung',
+    cleanupSpotPendingCleanupHint: 'Das Aufräum-Foto wird geprüft.',
+    cleanupSpotCleanerPendingHint:
+      'Foto gesendet. Belohnung nach Freigabe — Karte später öffnen.',
+    cleanupSpotOwnerPendingCleanupHint:
+      'Jemand hat ein Aufräum-Foto gesendet. Für andere bis zur Prüfung verborgen.',
+    cleanupCleanupPendingSuccess:
+      'Aufräum-Foto zur Prüfung gesendet. Belohnung nach Freigabe in Supabase.',
+    cleanupRewardApprovedTitle: 'Reinigung freigegeben!',
+    cleanupRewardApprovedBody: 'Belohnung für die geprüfte Reinigung erhalten.',
   },
 
   uk: {
@@ -415,7 +499,7 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     achievementsTitle: 'Досягнення',
     achievementsOpened: 'відкрито',
     achievementsCatFirst: '🌱 Перші кроки',
-    achievementsCatEco: '🌍 Еко-воїн',
+    achievementsCatEco: '🌍 Еко-герой',
     achievementsCatHome: '🏠 Домашній герой',
     achievementsCatAhimsa: '☯ Ахімса',
     achievementsCatLegend: '⭐ Легендарні',
@@ -439,7 +523,7 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     statsStreak: 'Днів поспіль',
     statsImpact: 'Твій внесок',
     statsImpactTextLitter: 'Ти прибрав приблизно {kg} кг сміття.',
-    statsImpactTextCreatures: 'Це {count} істот які не отруїлись.',
+    statsImpactTextCreatures: 'Це {count} істот, які не отруїлись.',
     statsMotto: '☯  Кожна справа важлива',
     tabDiary: 'Щоденник',
     alertTooFarFeed: 'Підійдіть ближче, щоб підібрати корм 🥕',
@@ -466,6 +550,21 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     onboardingNext: 'Далі →',
     onboardingStart: '🌱 Почати',
     onboardingSkip: 'Пропустити',
+    onboardingWelcomeTitle: 'Ласкаво просимо\nдо Earthity',
+    onboardingWelcomeText:
+      'Дивись навколо, а не лише в екран. Добрі справи у реальному світі стають грою — для людей, тварин і планети.',
+    onboardingDobriTitle: 'Що таке Добрики?',
+    onboardingDobriText:
+      'Добрики — внутрішня валюта Earthity. Їх не можна купити. Тільки заробити реальними добрими справами.',
+    onboardingHowTitle: 'Як це працює?',
+    onboardingHowText:
+      'Відкрий карту. Побач, що потрібно поруч. Зроби у реальному світі. Отримай добрики.',
+    onboardingSafetyTitle: 'Правила безпеки',
+    onboardingSafetyText:
+      'Не торкайся підозрілих предметів — виклич служби.\nВиконуй квести лише у безпечних місцях.\nДопомога людям — лише публічно і вдень.',
+    onboardingPrincipleTitle: 'Наш принцип',
+    onboardingPrincipleText:
+      'Ахімса — ненасильство по відношенню до людей, тварин і природи. Це основа всього, що ми робимо.',
     dropToastPrefix: '✨ Отримано:',
     questLockedNeed: 'Потрібно',
     questUnlockedToast: '🔓 Квест відкрито!',
@@ -507,7 +606,13 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     authErrorShortPassword: 'Пароль не коротший за 6 символів',
     authErrorMissingApiUrl: 'Не задано Supabase (.env: EXPO_PUBLIC_SUPABASE_URL та ANON_KEY)',
     authErrorBadCredentials: 'Невірний email або пароль',
-    authErrorEmailNotConfirmed: 'Підтвердь email або вимкни Confirm email у Supabase',
+    authErrorEmailNotConfirmed: 'Підтвердь email за посиланням з листа, потім увійди',
+    authCheckEmailTitle: 'Перевір пошту',
+    authCheckEmailMessage:
+      'Ми надіслали посилання для підтвердження. Відкрий його на цьому телефоні — Earthity увійде автоматично.',
+    authCallbackFailedTitle: 'Не вдалося увійти за посиланням',
+    authCallbackFailedMessage:
+      'Зареєструйся знову і відкрий новий лист, або увійди вручну після підтвердження email.',
     authErrorEmailTaken: 'Цей email уже зареєстрований',
     authErrorNetwork: 'Немає мережі або сервер недоступний',
     authErrorUnknown: 'Не вдалося увійти',
@@ -517,12 +622,15 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
       'Тут сміття — потрібно прибрати. Мітку побачать інші. Діє 7 днів, не більше 3 активних міток.',
     cleanupReportActiveLimitTitle: 'Ліміт міток',
     cleanupReportActiveLimitBody:
-      'У вас уже 3 активні мітки. Закрийте старі або зачекайте 7 днів.',
+      'У вас уже {count} активних міток. Віддаліть карту, знайдіть свої, натисніть і видаліть — або зачекайте 7 днів.',
     cleanupReportConfirm: 'Залишити мітку',
     cleanupReportCancel: 'Скасувати',
     cleanupReportSuccess: 'Мітку на карті бачать інші гравці',
     cleanupReportNoLocation: 'Немає GPS — увімкніть геолокацію',
     cleanupReportError: 'Не вдалося зберегти мітку',
+    cleanupReportErrorMigration:
+      'Застосуйте міграції 006–010 у Supabase SQL Editor (docs/SUPABASE.md), потім перезапустіть застосунок.',
+    cleanupReportErrorDetail: 'Деталі: {detail}',
     cleanupSpotTitle: 'Потрібне прибирання',
     cleanupSpotMarkCleaned: 'Позначити як прибране',
     cleanupSpotMarkCleanedConfirm: 'Ви прибрали сміття тут?',
@@ -537,6 +645,24 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     cleanupSpotEpicQuest: 'Епічний квест: нагорода ×{mult}',
     cleanupSpotRareQuest: 'Рідкісне прибирання: нагорода ×{mult}',
     cleanupSpotRewardHint: 'За прибирання: +{dobri} 🪙  +{xp} ✨',
+    cleanupPhotoPermissionDenied: 'Потрібен доступ до камери — сфотографуйте сміття на місці.',
+    cleanupPhotoCancelled: 'Без фото мітку не створено.',
+    cleanupPhotoUploadFailed: 'Не вдалося завантажити фото. Перевірте мережу.',
+    cleanupSpotPendingReview: 'На перевірці',
+    cleanupSpotPendingHint: 'Мітку бачите лише ви. Після схвалення вона з’явиться у всіх на карті.',
+    cleanupReportPendingSuccess: 'Мітку надіслано на перевірку. Після схвалення — на карті для всіх.',
+    cleanupReportPhotoHint: 'Сфотографуйте сміття камерою (не з галереї).',
+    cleanupMarkCleanedPhotoHint: 'Сфотографуйте місце після прибирання.',
+    cleanupSpotPendingCleanup: 'Прибирання на перевірці',
+    cleanupSpotPendingCleanupHint: 'Фото прибирання перевіряється модератором.',
+    cleanupSpotCleanerPendingHint:
+      'Фото надіслано. Нагорода після схвалення — відкрийте карту пізніше.',
+    cleanupSpotOwnerPendingCleanupHint:
+      'Хтось надіслав фото прибирання. Мітка прихована для інших до перевірки.',
+    cleanupCleanupPendingSuccess:
+      'Фото прибирання на перевірці. Нагорода — після схвалення в Supabase.',
+    cleanupRewardApprovedTitle: 'Прибирання схвалено!',
+    cleanupRewardApprovedBody: 'Нагорода за перевірене прибирання нарахована.',
   },
 
   ar: {
@@ -549,7 +675,7 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     nearby: 'مهام قريبة',
     clean: '🌍 الحي نظيف!',
     done: '✅  تم!',
-    back: 'رجوع →',
+    back: '← رجوع',
     reward: 'دوبريكي',
     confirm: 'تأكيد؟',
     yes: 'نعم!',
@@ -594,7 +720,7 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     achievementsTitle: 'الإنجازات',
     achievementsOpened: 'مفتوح',
     achievementsCatFirst: '🌱 الخطوات الأولى',
-    achievementsCatEco: '🌍 محارب البيئة',
+    achievementsCatEco: '🌍 حارس البيئة',
     achievementsCatHome: '🏠 بطل المنزل',
     achievementsCatAhimsa: '☯ أهيمسا',
     achievementsCatLegend: '⭐ أسطوري',
@@ -645,6 +771,21 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     onboardingNext: 'التالي →',
     onboardingStart: '🌱 ابدأ',
     onboardingSkip: 'تخطي',
+    onboardingWelcomeTitle: 'مرحباً\nفي Earthity',
+    onboardingWelcomeText:
+      'انظر حولك، وليس فقط إلى الشاشة. الأعمال الطيبة في العالم الحقيقي تصبح لعبة — للناس والحيوانات والكوكب.',
+    onboardingDobriTitle: 'ما هي الدوبريكي؟',
+    onboardingDobriText:
+      'الدوبريكي هي العملة الداخلية لـ Earthity. لا يمكن شراؤها. فقط كسبها بأعمال طيبة حقيقية.',
+    onboardingHowTitle: 'كيف يعمل؟',
+    onboardingHowText:
+      'افتح الخريطة. انظر ما يحتاج عناية قريباً. نفّذ في العالم الحقيقي. احصل على دوبريكي.',
+    onboardingSafetyTitle: 'قواعد السلامة',
+    onboardingSafetyText:
+      'لا تلمس الأشياء المشبوهة — اتصل بالسلطات.\nنفّذ المهام في أماكن آمنة فقط.\nمساعدة الناس علنياً وفي النهار فقط.',
+    onboardingPrincipleTitle: 'مبدأنا',
+    onboardingPrincipleText:
+      'أهيمسا — اللاعنف تجاه الناس والحيوانات والطبيعة. هذا أساس كل ما نفعله.',
     dropToastPrefix: '✨ تم الحصول على:',
     questLockedNeed: 'مطلوب',
     questUnlockedToast: '🔓 مهمة جديدة!',
@@ -686,7 +827,13 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     authErrorShortPassword: 'كلمة المرور 6 أحرف على الأقل',
     authErrorMissingApiUrl: 'Supabase غير مضبوط (.env: EXPO_PUBLIC_SUPABASE_URL و ANON_KEY)',
     authErrorBadCredentials: 'البريد أو كلمة المرور غير صحيحة',
-    authErrorEmailNotConfirmed: 'أكّد البريد أو عطّل Confirm email في Supabase',
+    authErrorEmailNotConfirmed: 'أكّد البريد عبر الرابط في الرسالة ثم سجّل الدخول',
+    authCheckEmailTitle: 'تحقق من بريدك',
+    authCheckEmailMessage:
+      'أرسلنا رابط تأكيد. افتحه على هذا الجهاز — سيدخل Earthity تلقائياً.',
+    authCallbackFailedTitle: 'تعذّر الدخول عبر الرابط',
+    authCallbackFailedMessage:
+      'سجّل من جديد وافتح الرسالة الجديدة، أو سجّل الدخول يدوياً بعد تأكيد البريد.',
     authErrorEmailTaken: 'هذا البريد مسجّل مسبقاً',
     authErrorNetwork: 'لا يوجد اتصال أو الخادم غير متاح',
     authErrorUnknown: 'تعذّر تسجيل الدخول',
@@ -696,12 +843,15 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
       'هنا نفايات — يلزم التنظيف. يراها الآخرون. صالحة 7 أيام، بحد أقصى 3 علامات نشطة.',
     cleanupReportActiveLimitTitle: 'حد العلامات',
     cleanupReportActiveLimitBody:
-      'لديك 3 علامات نشطة. أغلق القديمة أو انتظر 7 أيام.',
+      'لديك {count} علامات نشطة. بعّد الخريطة للعثور عليها، اضغط للحذف — أو انتظر 7 أيام.',
     cleanupReportConfirm: 'وضع العلامة',
     cleanupReportCancel: 'إلغاء',
     cleanupReportSuccess: 'العلامة مرئية للاعبين الآخرين',
     cleanupReportNoLocation: 'لا يوجد GPS — فعّل الموقع',
     cleanupReportError: 'تعذّر حفظ العلامة',
+    cleanupReportErrorMigration:
+      'نفّذ ترحيلات 006–010 في Supabase SQL Editor (docs/SUPABASE.md)، ثم أعد تشغيل التطبيق.',
+    cleanupReportErrorDetail: 'التفاصيل: {detail}',
     cleanupSpotTitle: 'يلزم التنظيف',
     cleanupSpotMarkCleaned: 'وضع علامة «تم التنظيف»',
     cleanupSpotMarkCleanedConfirm: 'هل نظّفت هنا؟',
@@ -716,6 +866,24 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     cleanupSpotEpicQuest: 'مهمة ملحمية: مكافأة ×{mult}',
     cleanupSpotRareQuest: 'تنظيف نادر: مكافأة ×{mult}',
     cleanupSpotRewardHint: 'عند التنظيف: +{dobri} 🪙  +{xp} ✨',
+    cleanupPhotoPermissionDenied: 'يلزم الوصول للكاميرا — صوّر النفايات في المكان.',
+    cleanupPhotoCancelled: 'بدون صورة لا تُنشأ العلامة.',
+    cleanupPhotoUploadFailed: 'تعذّر رفع الصورة. تحقق من الشبكة.',
+    cleanupSpotPendingReview: 'قيد المراجعة',
+    cleanupSpotPendingHint: 'أنت فقط ترى هذه العلامة. بعد الموافقة تظهر للجميع.',
+    cleanupReportPendingSuccess: 'أُرسلت العلامة للمراجعة. بعد الموافقة تظهر على الخريطة.',
+    cleanupReportPhotoHint: 'صوّر النفايات بالكاميرا (ليس من المعرض).',
+    cleanupMarkCleanedPhotoHint: 'صوّر المكان بعد التنظيف.',
+    cleanupSpotPendingCleanup: 'التنظيف قيد المراجعة',
+    cleanupSpotPendingCleanupHint: 'يتم مراجعة صورة التنظيف.',
+    cleanupSpotCleanerPendingHint:
+      'تم إرسال الصورة. المكافأة بعد الموافقة — افتح الخريطة لاحقاً.',
+    cleanupSpotOwnerPendingCleanupHint:
+      'أرسل لاعب صورة تنظيف. مخفية عن الآخرين حتى المراجعة.',
+    cleanupCleanupPendingSuccess:
+      'أُرسلت صورة التنظيف للمراجعة. المكافأة بعد الموافقة في Supabase.',
+    cleanupRewardApprovedTitle: 'تمت الموافقة على التنظيف!',
+    cleanupRewardApprovedBody: 'تم منح مكافأة التنظيف المؤكدة.',
   },
 
   en: {
@@ -773,7 +941,7 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     achievementsTitle: 'Achievements',
     achievementsOpened: 'unlocked',
     achievementsCatFirst: '🌱 First Steps',
-    achievementsCatEco: '🌍 Eco Warrior',
+    achievementsCatEco: '🌍 Eco Guardian',
     achievementsCatHome: '🏠 Home Hero',
     achievementsCatAhimsa: '☯ Ahimsa',
     achievementsCatLegend: '⭐ Legendary',
@@ -824,6 +992,21 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     onboardingNext: 'Next →',
     onboardingStart: '🌱 Start',
     onboardingSkip: 'Skip',
+    onboardingWelcomeTitle: 'Welcome\nto Earthity',
+    onboardingWelcomeText:
+      'Look around, not just at the screen. Good deeds in the real world become a game — for people, animals and the planet.',
+    onboardingDobriTitle: 'What are Dobriki?',
+    onboardingDobriText:
+      'Dobriki are Earthity\'s in-app currency. You cannot buy them. Only earn them through real good deeds.',
+    onboardingHowTitle: 'How does it work?',
+    onboardingHowText:
+      'Open the map. See what needs care nearby. Act in the real world. Get dobriki.',
+    onboardingSafetyTitle: 'Safety rules',
+    onboardingSafetyText:
+      'Do not touch suspicious objects — call authorities.\nComplete quests only in safe places.\nHelp people only publicly and during the day.',
+    onboardingPrincipleTitle: 'Our principle',
+    onboardingPrincipleText:
+      'Ahimsa — non-violence towards people, animals and nature. This is the foundation of everything we do.',
     dropToastPrefix: '✨ Received:',
     questLockedNeed: 'Need',
     questUnlockedToast: '🔓 Quest unlocked!',
@@ -865,7 +1048,13 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     authErrorShortPassword: 'Password must be at least 6 characters',
     authErrorMissingApiUrl: 'Supabase not configured (.env: EXPO_PUBLIC_SUPABASE_URL and ANON_KEY)',
     authErrorBadCredentials: 'Wrong email or password',
-    authErrorEmailNotConfirmed: 'Confirm your email or disable Confirm email in Supabase',
+    authErrorEmailNotConfirmed: 'Confirm your email via the link we sent, then sign in',
+    authCheckEmailTitle: 'Check your email',
+    authCheckEmailMessage:
+      'We sent a confirmation link. Open it on this device — Earthity will sign you in automatically.',
+    authCallbackFailedTitle: 'Could not sign in from link',
+    authCallbackFailedMessage:
+      'Sign up again and open the new email, or sign in manually after confirming your email.',
     authErrorEmailTaken: 'This email is already registered',
     authErrorNetwork: 'Network error or server unreachable',
     authErrorUnknown: 'Could not sign in',
@@ -875,12 +1064,15 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
       'Trash here needs cleanup. Others will see this pin. Lasts 7 days; max 3 active pins.',
     cleanupReportActiveLimitTitle: 'Pin limit',
     cleanupReportActiveLimitBody:
-      'You already have 3 active pins. Close old ones or wait for them to expire (7 days).',
+      'You already have {count} active pins. Zoom out to find yours, tap to delete — or wait 7 days.',
     cleanupReportConfirm: 'Place marker',
     cleanupReportCancel: 'Cancel',
     cleanupReportSuccess: 'Marker is visible to other players',
     cleanupReportNoLocation: 'No GPS — enable location',
     cleanupReportError: 'Could not save marker',
+    cleanupReportErrorMigration:
+      'Run migrations 006–010 in Supabase SQL Editor (docs/SUPABASE.md), then restart the app.',
+    cleanupReportErrorDetail: 'Details: {detail}',
     cleanupSpotTitle: 'Cleanup needed',
     cleanupSpotMarkCleaned: 'Mark as cleaned',
     cleanupSpotMarkCleanedConfirm: 'Did you clean up here?',
@@ -895,6 +1087,24 @@ export const LANGS: Record<LanguageCode, LocaleStrings> = {
     cleanupSpotEpicQuest: 'Epic quest: reward ×{mult}',
     cleanupSpotRareQuest: 'Rare cleanup: reward ×{mult}',
     cleanupSpotRewardHint: 'For cleaning up: +{dobri} 🪙  +{xp} ✨',
+    cleanupPhotoPermissionDenied: 'Camera access is required — photograph the litter on site.',
+    cleanupPhotoCancelled: 'No photo — marker was not created.',
+    cleanupPhotoUploadFailed: 'Could not upload photo. Check your network.',
+    cleanupSpotPendingReview: 'Pending review',
+    cleanupSpotPendingHint: 'Only you see this pin. After approval it appears for everyone.',
+    cleanupReportPendingSuccess: 'Pin sent for review. It will appear on the map once approved.',
+    cleanupReportPhotoHint: 'Take a photo with the camera (not from the gallery).',
+    cleanupMarkCleanedPhotoHint: 'Photograph the spot after you cleaned up.',
+    cleanupSpotPendingCleanup: 'Cleanup pending review',
+    cleanupSpotPendingCleanupHint: 'Cleanup photo is being reviewed.',
+    cleanupSpotCleanerPendingHint:
+      'Photo sent. Reward after approval — open the map again later.',
+    cleanupSpotOwnerPendingCleanupHint:
+      'Someone submitted a cleanup photo. Hidden from others until reviewed.',
+    cleanupCleanupPendingSuccess:
+      'Cleanup photo sent for review. Reward after approval in Supabase.',
+    cleanupRewardApprovedTitle: 'Cleanup approved!',
+    cleanupRewardApprovedBody: 'Reward for verified cleanup granted.',
   },
 };
 
