@@ -15,7 +15,7 @@
 
 **Для разработки:** [ROADMAP.md](../ROADMAP.md) · [EARTHTY-BACKLOG.md](../EARTHTY-BACKLOG.md)  
 **Видение без сроков:** [frankintsugi.ini](../frankintsugi.ini)  
-**UGC / фото:** [.E_plans_tasks/validation_check.md](../.E_plans_tasks/validation_check.md)
+**UGC / фото:** [SUPABASE.md](./SUPABASE.md) (модерация, Storage)
 
 ## Быстрые ссылки по аудитории
 

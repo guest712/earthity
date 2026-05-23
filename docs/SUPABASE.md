@@ -169,4 +169,4 @@ where id = 'UUID' and status = 'pending_cleanup';
 - In-app модерация / report + karma deposit
 - Таблица `game_regions` для центров городов
 
-См. [validation_check.md](../.E_plans_tasks/validation_check.md), [ROADMAP.md](../ROADMAP.md).
+См. [ROADMAP.md](../ROADMAP.md).

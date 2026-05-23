@@ -37,4 +37,4 @@ assets/        # изображения, шрифты
 
 ## Статус
 
-Активная разработка. Prebuild ещё не применялся — `android/` и `ios/` генерируются при необходимости.
+Активная разработка (май 2026). **Спринт:** фаза 3 — стадии существ (native dev build). Пилот на preview APK **на паузе**. Dev: `.env` → Supabase dev; preview → prod. Prebuild локально через `expo run:android`.

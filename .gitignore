@@ -57,6 +57,9 @@ app-example
 # kintsugi / IDE repair metadata (covers renames, e.g. frankintsugi.ini.bak)
 frankintsugi*.ini
 
+# Локальные заметки и черновики (не для GitHub)
+.E_plans_tasks/
+
 #Ini
 Instruction.ini
 

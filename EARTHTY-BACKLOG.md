@@ -2,36 +2,51 @@
 
 Справочник для следующих итераций. Пункты сгруппированы по ожидаемой сложности.
 
-**Миссия (кратко):** смотри вокруг → действуй → видишь пользу себе и среде → прогресс в игре. **Scope сейчас:** cleanup spots; остальные слои — ROADMAP фазы 3–5.
+**Миссия (кратко):** смотри вокруг → действуй → видишь пользу себе и среде → прогресс в игре. **Scope сейчас:** фаза 3 — **стадии существ** (локальный dev); cleanup + пилот на prod **на паузе**.
 
 **Карта фаз:** `ROADMAP.md`  
 **Документация (продукт, питч, бизнес):** `docs/README.md`  
 **Идеи без сроков:** `frankintsugi.ini`  
-**Фото / антиспам UGC:** `.E_plans_tasks/validation_check.md`
+**Фото / антиспам UGC:** `docs/SUPABASE.md`
 
 ---
 
-## Сейчас в фокусе (фаза 1)
+## Сейчас в фокусе (фаза 3 — стадии существ)
 
-См. `ROADMAP.md`. Фаза 0 — **закрыта** май 2026.
+См. `ROADMAP.md`. Пилот (фаза 1) **на паузе** — ждём расширения тестеров.
 
 **Приоритет спринта:**
 
-1. [ ] Расширить пилот (5+ тестеров, чеклист: auth, карта, метка+**фото**, уборка+**фото**, сейв)
-2. [ ] **Run миграции 006–007** на dev + prod Supabase
-3. [ ] Новый EAS build (фаза 2: камера, фото, pending)
-4. [ ] Скриншоты в `README.md` (5 кадров с телефона)
-5. [x] P3: удалить мёртвый REST-auth
-6. [x] **Фаза 2 (код):** фото метки + proof при clean + pending — см. `docs/SUPABASE.md`
+1. [ ] Подключить `resolveCreatureARAppearance` к маркерам существ → `MapARScene` (сейчас 3D только у игрока)
+2. [ ] Задать `stages[]` хотя бы для одного вида (MVP: один GLB + разный `arScale` на стадию)
+3. [ ] Рост по `careDiary.interactions` (уже пишется в `useHomeCreatureCareActions` / `registerCreatureCared`)
+4. [ ] UI: индикатор стадии в `CreaturePopup` и/или вкладке `diary`
+5. [ ] Preload стадий в `preloadHomeModels.ts`
+6. [ ] Проверка на **native dev build** (`npx expo run:android`), сейв + облако dev
 
-**Infra пилота — достаточно, не трогаем:**
+**Задел в коде:** `lib/shared/types.ts` (`ARModelStage`, `stages`), `lib/shared/game-engine.ts` (`resolveCreatureARAppearance`), `MapARScene`, `careDiary` в `EarthitySave`.
 
-- [x] EAS preview → **Supabase prod** keys
-- [x] Локальный `.env` → Supabase **dev**
-- [x] Resend SMTP на prod, confirm email ON
-- [x] GLB: один рабочий ассет для нативного 3D (`assets/models/test_wolf1.glb`)
+**Не в этом спринте:** новые GLB на каждую стадию (можно позже), миграции Supabase, preview APK.
 
-**Отложено** → раздел ниже «Отложено».
+---
+
+## Пилот — на паузе (фаза 1)
+
+Ждём расширения круга тестеров. Infra готова, цикл проверен вручную.
+
+- [x] Dev/prod Supabase: `.env` → dev, EAS preview → prod
+- [x] Миграции **006–011** на prod (фото, pending, Storage, claim)
+- [x] E2E: метка+фото → аппрув → open → proof → pending_cleanup → cleaned → награда
+- [x] Коммит + push `6722797` (Phase 2 UGC)
+- [ ] Расширить пилот (5+ тестеров, чеклист)
+- [ ] Новый preview build — **по запросу** тестеров
+- [ ] Скриншоты в `README.md` (5 кадров)
+
+**Dev-лог (май 2026):**
+
+- [x] Локальный dev build (`npx expo run:android`) — работает
+- [x] Логин на **dev** Supabase, сейвы отдельно от prod
+- [x] **3D модель на карте** — работает в native dev
 
 ---
 
@@ -40,14 +55,13 @@
 | Область | Состояние |
 |--------|-----------|
 | Стек | React Native, Expo ~54, Expo Router, TypeScript |
-| Данные | Локально: AsyncStorage (`lib/storage`); облако: Supabase `saves` (JSONB) + `cleanup_spots` (карта), sync `lib/supabase/cloudSave.ts` |
-| Auth | Supabase email/password; prod confirm ON; **автовход по ссылке отложен** — Sign in вручную после confirm |
-| Главный экран | `app/(app)/(tabs)/index.tsx` + `components/home/`, хуки `lib/home/` |
-| Карта / гео | `react-native-maps`, `expo-location`, хук `features/location/useLocationState` |
-| 3D / AR | Dev: `MapARSceneGate`, three-test; preview APK без 3D в бандле (`docs/EAS_RELEASE_3D_ROLLBACK.md`) |
-| Раздача | EAS `preview` APK, `docs/DISTRIBUTION.md`, Maps key + upload SHA-1 |
-| i18n | `lib/i18n/`, несколько языков через `LanguageContext` |
-| Секреты | `.env` в gitignore: `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` (anon — публичный, RLS обязателен) |
+| Данные | AsyncStorage + Supabase `saves` + `cleanup_spots`; sync `cloudSave.ts` |
+| Auth | Supabase email/password; dev/prod проекты разделены |
+| Главный экран | `index.tsx` + `components/home/`, хуки `lib/home/` |
+| Карта / гео | `react-native-maps`, `expo-location` |
+| 3D / AR | **Native dev:** `MapARSceneGate`, GLB игрока — **работает**. Preview APK: без three в бандле (`EAS_RELEASE_3D_ROLLBACK.md`) |
+| Раздача | EAS `preview` APK → prod; локально — `expo run:android` → dev |
+| i18n | `lib/i18n/`, 5 языков |
 
 ---
 
@@ -57,7 +71,7 @@
 - [x] `expires_at` — TTL 7 дней (`003_cleanup_spots_expires_at.sql`).
 - [x] Клиент: `lib/supabase/cleanupSpots.ts`, `lib/home/useCleanupSpotsMap.ts`.
 - [x] UI: маркеры на карте, placement (тап в радиусе ~80 м), sheet, лимит 3 active на пользователя.
-- [x] «Убрал» чужую метку → `status = cleaned`; награда dobri/xp с множителем.
+- [x] «Убрал» чужую метку → `pending_cleanup` → аппрув → `cleaned` → claim награды (фаза 2).
 - [x] Epic/rare/normal: `features/cleanupSpots/cleanupReward.ts` (возраст + дистанция от центра города).
 - [x] SQL-функции множителя (`004_cleanup_reward_multiplier.sql`) — дублируют формулу TS; применить в Supabase вручную.
 - [x] Проверено: два аккаунта видят одни метки; смена аккаунта не смешивает сейв (P1).
@@ -66,11 +80,29 @@
 
 ## Карта / cleanup_spots — очередь
 
-- [x] **Фото + модерация (фаза 2):** `cleanupPhoto.ts`, pending, proof — миграции **006–007** в Supabase.
-- [ ] **Регионы:** `game_regions` или конфиг городов вместо константы Berlin в `cleanupSpot.constants.ts` + SQL.
-- [ ] **Report + karma:** см. `validation_check.md`.
-- [ ] **Рейды:** статус `in_raid`, группировка меток, UI «событие уборки».
-- [ ] **Серверная награда:** Edge Function при `mark cleaned` (античит множителя), пока награда только на клиенте.
+- [x] **Фото + модерация (фаза 2):** `cleanupPhoto.ts`, pending, proof — миграции **006–011**
+- [ ] **Регионы:** `game_regions` или конфиг городов вместо константы Berlin
+- [ ] **Report + karma:** черновик локально `.E_plans_tasks/`
+- [ ] **Рейды:** статус `in_raid`, группировка меток
+- [ ] **Серверная награда:** Edge Function при clean (античит)
+
+---
+
+## Стадии существ (фаза 3) — в работе
+
+**Цель:** уход (вода/корм) → рост `careDiary.interactions` → смена 3D-стадии на карте.
+
+| # | Задача | Файлы |
+|---|--------|--------|
+| 1 | AR-объекты для спавнов существ (не только игрок) | `index.tsx`, `HomeScreenMapSection`, `MapARScene`, `mapAR.types.ts` |
+| 2 | `stages[]` в `CREATURES` (MVP: scale-ступени одного GLB) | `features/creatures/creature.constants.ts` |
+| 3 | Индекс стадии из `careDiary` | `resolveCreatureARAppearance` — уже в `game-engine.ts`, **не подключён** |
+| 4 | 2D fallback если нет `stages`/`model` | `HomeMapLayer.tsx`, `creatureHasARModel` |
+| 5 | UI стадии | `CreaturePopup.tsx`, `diary.tsx`, i18n |
+| 6 | Сохранение / autosave | `careDiary` уже в `EarthitySave` |
+| 7 | Отдельные GLB на стадию | позже; не блокер MVP |
+
+**Проверка:** native dev build, dev Supabase, несколько циклов «покормил → стадия выросла → перезапуск → сейв».
 
 ---
 
@@ -154,10 +186,10 @@
 - [x] Коммит EAS/Hermes gate + distribution (`2618556`).
 - [x] `docs/SUPABASE.md`: миграции 001–**005**, таблицы, `.env`.
 - [x] `.env.example`.
-- [x] Preview APK: установка, карта, auth, cleanup 2 игрока.
-- [ ] Скриншоты в `README.md` (5 кадров с телефона для питча)
-- [x] Удалить `lib/api/authLogin.ts`, `lib/api/client.ts`, `lib/auth/tokenStorage.ts` (дублирует Supabase).
-- [ ] GLB: один production-ассет в репо (`test_wolf1.glb`); лишние wolf — не коммитить.
+- [x] Preview APK + Phase 2 UGC E2E на prod.
+- [ ] Скриншоты в `README.md` — при возобновлении пилота.
+- [x] Удалить мёртвый REST-auth.
+- [x] GLB: `test_wolf1.glb` для native 3D dev.
 
 ---
 
@@ -165,9 +197,10 @@
 
 | # | Тема | Заметки |
 |---|------|---------|
-| 1 | **Confirm deep link / автовход** | Код: `lib/auth/authRedirect.ts`, `createSessionFromUrl.ts`, `app/auth/callback.tsx`. Пилот: confirm по ссылке → **Sign in вручную**. Вернуться перед широким релизом. |
+| 0 | **Расширение пилота** | Preview APK + prod готовы; ждём тестеров |
+| 1 | **Confirm deep link / автовход** | Код: `lib/auth/*`, `app/auth/callback`. Sign in вручную после confirm |
 | 2 | **Репутация домена / Resend** | Только транзакционные письма; поддомен `mail.*` — по желанию позже. |
-| 3 | **3D в release-бандле** | `MapARSceneGate` + `INCLUDE_MAP_3D_IN_RELEASE_BUNDLE`; отдельная ветка/эксперимент. |
+| 3 | **3D в preview/release APK** | Dev native — **работает**; preview по-прежнему без three в бандле |
 | 4 | **Деревья / декор карты** | Блок B в конце файла — после HUD polish. |
 | 5 | **Статистика:** дубль `stats` vs профиль | Низкий приоритет. |
 
@@ -182,13 +215,13 @@
 | ~~`hello-wave`, `external-link`, `collapsible`, `parallax-scroll-view`, `themed-*`~~ | **Удалено** (шаблон Expo, не использовались) |
 | ~~`PlayerModelPreviewPanel.tsx`~~ | **Удалено**; 3D-тест через `three-test` |
 | `scripts/merge-wolf-anims.mjs` | Одноразовый пайплайн GLB — оставить в `scripts/` |
-| `.E_plans_tasks/core.md` | Старые заметки/фидбек — не бэклог, можно не читать агенту |
+| `.E_plans_tasks/` | Локальные заметки — в `.gitignore`, не на GitHub |
 
 ---
 
-| # | Петля | Файлы / заметки |
-|---|--------|------------------|
-| 1 | Стадии существ | `lib/shared/types.ts` `stages`, `creature.constants`, `MapARScene` |
+| # | Петля | Статус |
+|---|--------|--------|
+| 1 | **Стадии существ** | **← спринт** |
 | 2 | Daily / weekly | `features/dailyQuests/` |
 | 3 | Крафт / апсайклинг | `features/crafting/`, `craft.tsx` |
 | 4 | POI карты (не cleanup) | отдельная таблица или статические зоны |
@@ -200,7 +233,9 @@
 
 - Рефакторинг главного экрана идёт **инкрементально**: сначала утилитарные хуки с минимальными зависимостями, затем связка с сохранением и UI-оркестрация.
 - Предупреждения lint **не мешают** продолжать разработку; большинство завязано на **3D / react-three-fiber** и разумно чистить при следующем заходе в AR-сцену (или точечно отключать правило для `*.tsx` с R3F).
-- Центр epic для множителя: **52.52, 13.405** (Berlin default) — см. `CITY_CENTER_*` в `features/cleanupSpots/cleanupSpot.constants.ts`.
+- Центр epic для множителя: **52.52, 13.405** (Berlin) — `cleanupSpot.constants.ts`.
+- **Стадии:** `resolveCreatureARAppearance` готов, но нигде не импортирован — первый шаг спринта.
+- Пилот не блокирует локальную работу над AR/стадиями.
 
 ---
 
