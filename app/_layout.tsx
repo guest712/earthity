@@ -3,7 +3,7 @@ import type { Href } from 'expo-router';
 import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { LogBox } from 'react-native';
 import 'react-native-reanimated';
 
@@ -43,17 +43,36 @@ function RootStackNav() {
   const segments = useSegments();
   const router = useRouter();
   const navState = useRootNavigationState();
+  const lastRedirectRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (isHydrating || !navState?.key) return;
     const root = String(segments[0] ?? '');
     const sub = String(segments[1] ?? '');
-    const inAuth = root === '(auth)';
+    const inAuth = root === '(auth)' || root === 'login';
     const inAuthCallback = root === 'auth' && sub === 'callback';
+
+    if (__DEV__) {
+      console.log('[auth] route guard', {
+        hasToken: Boolean(accessToken),
+        root,
+        sub,
+        inAuth,
+      });
+    }
+
     if (!accessToken && !inAuth && !inAuthCallback) {
-      router.replace('/login' as Href);
+      if (lastRedirectRef.current !== 'login') {
+        lastRedirectRef.current = 'login';
+        router.replace('/login' as Href);
+      }
     } else if (accessToken && (inAuth || inAuthCallback)) {
-      router.replace('/' as Href);
+      if (lastRedirectRef.current !== 'app') {
+        lastRedirectRef.current = 'app';
+        router.replace('/' as Href);
+      }
+    } else {
+      lastRedirectRef.current = null;
     }
   }, [accessToken, segments, isHydrating, navState?.key, router]);
 

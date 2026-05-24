@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -14,6 +15,7 @@ import {
   displayRewardMultiplier,
 } from '../../features/cleanupSpots/cleanupReward';
 import type { CleanupSpot } from '../../features/cleanupSpots/cleanupSpot.types';
+import { useCleanupSpotPhotoUrl } from '../../lib/home/useCleanupSpotPhotoUrl';
 import type { LocaleStrings } from '../../lib/i18n/locale-strings';
 
 type Props = {
@@ -24,7 +26,43 @@ type Props = {
   onClose: () => void;
   onMarkCleaned: () => void;
   onDeleteOwn: () => void;
+  onAcknowledgeOwnerCleanup: () => void;
 };
+
+function CleanupSpotPhoto({
+  label,
+  storagePath,
+  large,
+}: {
+  label: string;
+  storagePath: string | null;
+  large?: boolean;
+}) {
+  const { url, loading } = useCleanupSpotPhotoUrl(storagePath);
+
+  if (!storagePath) return null;
+
+  return (
+    <View style={photoStyles.block}>
+      <Text style={photoStyles.label}>{label}</Text>
+      {loading ? (
+        <View style={[photoStyles.frame, large && photoStyles.frameLarge]}>
+          <ActivityIndicator color="#8ab896" />
+        </View>
+      ) : url ? (
+        <Image
+          source={{ uri: url }}
+          style={[photoStyles.frame, large && photoStyles.frameLarge]}
+          resizeMode="cover"
+        />
+      ) : (
+        <View style={[photoStyles.frame, large && photoStyles.frameLarge]}>
+          <Text style={photoStyles.fallback}>🗑️</Text>
+        </View>
+      )}
+    </View>
+  );
+}
 
 export default function CleanupSpotSheet({
   t,
@@ -34,10 +72,13 @@ export default function CleanupSpotSheet({
   onClose,
   onMarkCleaned,
   onDeleteOwn,
+  onAcknowledgeOwnerCleanup,
 }: Props) {
   const isOwn = currentUserId != null && spot.userId === currentUserId;
   const isCleaner = currentUserId != null && spot.cleanedBy === currentUserId;
   const isPendingCleanup = spot.status === 'pending_cleanup';
+  const isOwnerCleaned =
+    isOwn && spot.status === 'cleaned' && spot.proofPath != null && spot.ownerAcknowledgedAt == null;
   const multLabel = displayRewardMultiplier(spot.rewardMultiplier);
   const epicLine =
     spot.rewardTier === 'epic'
@@ -46,12 +87,54 @@ export default function CleanupSpotSheet({
         ? t.cleanupSpotRareQuest.replace('{mult}', String(multLabel))
         : null;
 
+  const showReportPhoto =
+    spot.reportPhotoPath != null &&
+    (spot.status === 'open' ||
+      spot.status === 'pending_review' ||
+      spot.status === 'pending_cleanup' ||
+      isOwnerCleaned);
+
   return (
     <View style={styles.wrap} pointerEvents="box-none">
       <Pressable style={styles.backdrop} onPress={onClose} />
       <View style={styles.card}>
-        <Text style={styles.emoji}>🗑️</Text>
-        <Text style={styles.title}>{t.cleanupSpotTitle}</Text>
+        {!showReportPhoto && !isOwnerCleaned && !spot.proofPath ? (
+          <Text style={styles.emoji}>🗑️</Text>
+        ) : null}
+
+        <Text style={styles.title}>
+          {isOwnerCleaned ? t.cleanupSpotOwnerCleanedTitle : t.cleanupSpotTitle}
+        </Text>
+
+        {isOwnerCleaned ? (
+          <>
+            <Text style={styles.ownerCleanedHint}>{t.cleanupSpotOwnerCleanedHint}</Text>
+            <CleanupSpotPhoto label={t.cleanupSpotProofPhotoLabel} storagePath={spot.proofPath} large />
+            {spot.reportPhotoPath ? (
+              <CleanupSpotPhoto
+                label={t.cleanupSpotReportPhotoLabel}
+                storagePath={spot.reportPhotoPath}
+              />
+            ) : null}
+          </>
+        ) : (
+          <>
+            {showReportPhoto ? (
+              <CleanupSpotPhoto
+                label={t.cleanupSpotReportPhotoLabel}
+                storagePath={spot.reportPhotoPath}
+                large
+              />
+            ) : null}
+            {isPendingCleanup && spot.proofPath && (isOwn || isCleaner) ? (
+              <CleanupSpotPhoto
+                label={t.cleanupSpotProofPhotoLabel}
+                storagePath={spot.proofPath}
+              />
+            ) : null}
+          </>
+        )}
+
         {spot.status === 'pending_review' ? (
           <>
             <Text style={styles.pendingBadge}>{t.cleanupSpotPendingReview}</Text>
@@ -73,7 +156,7 @@ export default function CleanupSpotSheet({
           </>
         ) : null}
         <Text style={styles.body}>{spot.note ?? t.cleanupReportMessage}</Text>
-        {epicLine ? (
+        {!isOwnerCleaned && epicLine ? (
           <Text
             style={[
               styles.rewardLine,
@@ -83,18 +166,32 @@ export default function CleanupSpotSheet({
             {epicLine}
           </Text>
         ) : null}
-        {!isOwn && spot.rewardTier !== 'normal' ? (
+        {!isOwn && !isOwnerCleaned && spot.rewardTier !== 'normal' ? (
           <Text style={styles.rewardHint}>
             {t.cleanupSpotRewardHint
               .replace('{dobri}', String(Math.round(CLEANUP_BASE_DOBRI * spot.rewardMultiplier)))
               .replace('{xp}', String(Math.round(CLEANUP_BASE_XP * spot.rewardMultiplier)))}
           </Text>
         ) : null}
-        {isOwn ? (
+        {isOwn && !isOwnerCleaned ? (
           <Text style={styles.ownHint}>{t.cleanupSpotYourReport}</Text>
         ) : null}
 
-        {isOwn && !isPendingCleanup ? (
+        {isOwnerCleaned ? (
+          <TouchableOpacity
+            style={[styles.btn, styles.btnPrimary]}
+            onPress={onAcknowledgeOwnerCleanup}
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? (
+              <ActivityIndicator color="#0c120c" />
+            ) : (
+              <Text style={styles.btnPrimaryText}>{t.cleanupSpotOwnerAcknowledge}</Text>
+            )}
+          </TouchableOpacity>
+        ) : null}
+
+        {isOwn && !isPendingCleanup && !isOwnerCleaned ? (
           <TouchableOpacity
             style={[styles.btn, styles.btnDanger]}
             onPress={onDeleteOwn}
@@ -107,7 +204,7 @@ export default function CleanupSpotSheet({
             )}
           </TouchableOpacity>
         ) : null}
-        {!isOwn && !isPendingCleanup ? (
+        {!isOwn && !isPendingCleanup && !isOwnerCleaned ? (
           <TouchableOpacity
             style={[styles.btn, styles.btnPrimary]}
             onPress={onMarkCleaned}
@@ -128,6 +225,36 @@ export default function CleanupSpotSheet({
     </View>
   );
 }
+
+const photoStyles = StyleSheet.create({
+  block: {
+    width: '100%',
+    marginBottom: 10,
+  },
+  label: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.45)',
+    marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  frame: {
+    width: '100%',
+    height: 120,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  frameLarge: {
+    height: 180,
+  },
+  fallback: {
+    fontSize: 36,
+  },
+});
 
 const styles = StyleSheet.create({
   wrap: {
@@ -155,6 +282,13 @@ const styles = StyleSheet.create({
     color: '#e8f5ea',
     textAlign: 'center',
     marginBottom: 8,
+  },
+  ownerCleanedHint: {
+    fontSize: 13,
+    color: '#8ab896',
+    textAlign: 'center',
+    marginBottom: 12,
+    lineHeight: 18,
   },
   pendingBadge: {
     fontSize: 13,

@@ -6,6 +6,7 @@ export default function AppGroupLayout() {
     <CloudSaveGate>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="moderation" />
       </Stack>
     </CloudSaveGate>
   );

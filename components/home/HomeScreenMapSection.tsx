@@ -7,6 +7,7 @@ import type { MapPressEvent, Region } from 'react-native-maps';
 import type { ARObject } from '../map/mapAR.types';
 import MapARSceneGate from '../map/MapARSceneGate';
 import WorldMap from '../map/WorldMap';
+import HomeMapControls from './HomeMapControls';
 import HomeResourceStrip, { type HomeResourceStripProps } from './HomeResourceStrip';
 import HomeMapLayer, { type HomeMapLayerProps } from './HomeMapLayer';
 import { homeScreenStyles as styles, HOME_MAP_CHROME_PADDING } from './homeScreen.styles';
@@ -115,41 +116,19 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
 
   return (
     <>
-      <View style={styles.mapControls}>
-        <TouchableOpacity
-          style={[styles.mapBtn, mapTileStyle === 'standard' && styles.mapBtnActive]}
-          onPress={onSelectStandardMap}
-        >
-          <Text style={styles.mapBtnText}>🗺️</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.mapBtn, mapTileStyle === 'satellite' && styles.mapBtnActive]}
-          onPress={onSelectSatelliteMap}
-        >
-          <Text style={styles.mapBtnText}>🛰️</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.mapBtn, mapMode === '3D_Tilt' && styles.mapBtnActive3D]}
-          onPress={onToggle2D3D}
-        >
-          <Text style={styles.mapBtnText}>{mapMode === '3D_Tilt' ? '🧭' : '2D'}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.mapBtn, isAutoCompassCurrentModeEnabled && styles.mapBtnActive3D]}
-          onPress={onToggleAutoCompass}
-        >
-          <Text style={styles.mapBtnText}>
-            {mapMode === '3D_Tilt'
-              ? `🧭${autoCompass3DEnabled ? '✓' : '✕'}`
-              : `N${autoCompass2DEnabled ? '✓' : '✕'}`}
-          </Text>
-        </TouchableOpacity>
-        {location ? (
-          <TouchableOpacity style={styles.mapBtn} onPress={onRecenter}>
-            <Text style={styles.mapBtnText}>📍</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
+      <HomeMapControls
+        mapTileStyle={mapTileStyle}
+        mapMode={mapMode}
+        isAutoCompassCurrentModeEnabled={isAutoCompassCurrentModeEnabled}
+        autoCompass2DEnabled={autoCompass2DEnabled}
+        autoCompass3DEnabled={autoCompass3DEnabled}
+        hasLocation={location != null}
+        onSelectStandardMap={onSelectStandardMap}
+        onSelectSatelliteMap={onSelectSatelliteMap}
+        onToggle2D3D={onToggle2D3D}
+        onToggleAutoCompass={onToggleAutoCompass}
+        onRecenter={onRecenter}
+      />
 
       <View style={[styles.mapWrapper, { height: mapHeight }]}>
         <WorldMap

@@ -597,6 +597,7 @@ function HomeScreenInner() {
           onClose={cleanupSpotsMap.dismissCleanupSpot}
           onMarkCleaned={cleanupSpotsMap.markSelectedCleanupCleaned}
           onDeleteOwn={cleanupSpotsMap.deleteSelectedOwnCleanupSpot}
+          onAcknowledgeOwnerCleanup={cleanupSpotsMap.acknowledgeSelectedOwnerCleanup}
         />
       ) : null}
       {dropToast && (

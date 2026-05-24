@@ -25,6 +25,7 @@ export type CleanupSpot = {
   cleanedBy: string | null;
   reportPhotoPath: string | null;
   proofPath: string | null;
+  ownerAcknowledgedAt: string | null;
   cleanedRewardClaimed: boolean;
   rewardMultiplier: number;
   rewardTier: CleanupSpotRewardTier;

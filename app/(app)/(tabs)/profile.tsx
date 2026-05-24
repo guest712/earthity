@@ -9,6 +9,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { AVATARS, DEFAULT_AVATAR_ID } from '../../../features/profile/avatar.constants';
 import { ProfileAchievementsPanel } from '../../../components/profile/ProfileAchievementsPanel';
 import { ProfileStatsPanel } from '../../../components/profile/ProfileStatsPanel';
+import { isCurrentUserModerator } from '../../../lib/supabase/moderation';
 
 const getLevelKey = (xp: number) =>
   xp < 50 ? 'level1' : xp < 150 ? 'level2' : xp < 300 ? 'level3' : 'level4';
@@ -59,10 +60,25 @@ function ProfileSegmentTab({ active, onPress, emoji, title, description }: Profi
 function SettingsSection() {
   const { t } = useTranslation();
   const { signOut } = useAuth();
+  const [isModerator, setIsModerator] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      void isCurrentUserModerator().then(setIsModerator);
+    }, [])
+  );
 
   return (
     <View style={styles.fullStatsContainer}>
       <Text style={styles.sectionTitle}>⚙️ {t.profileSettingsTitle}</Text>
+      {isModerator ? (
+        <TouchableOpacity
+          style={styles.moderationLinkBtn}
+          onPress={() => router.push('/moderation')}
+        >
+          <Text style={styles.moderationLinkText}>🛡️ {t.moderationOpenQueue}</Text>
+        </TouchableOpacity>
+      ) : null}
       <Text style={{ color: 'rgba(255,255,255,0.4)', textAlign: 'center', marginTop: 40 }}>
         {t.profileSettingsSoon}
       </Text>
@@ -403,6 +419,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#5c3030',
     backgroundColor: '#1a0f0f',
+  },
+  moderationLinkBtn: {
+    marginTop: 8,
+    alignSelf: 'stretch',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#3d8b52',
+    backgroundColor: '#1e3020',
+  },
+  moderationLinkText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#8ab896',
+    textAlign: 'center',
   },
   signOutLabel: { fontSize: 15, fontWeight: '600', color: '#d08080', textAlign: 'center' },
   sectionTitle: { fontSize: 20, color: '#e8e4d8', textAlign: 'center', marginBottom: 16, letterSpacing: 0.5 },

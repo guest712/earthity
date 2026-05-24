@@ -1,5 +1,5 @@
 import * as Linking from 'expo-linking';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { getAuthRedirectUrl } from './authRedirect';
 import { AuthError, mapSupabaseAuthError } from './authErrors';
@@ -20,9 +20,28 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForPersistedSession(
+  supabase: ReturnType<typeof getSupabase>,
+  expectedToken: string
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (session?.access_token === expectedToken) return true;
+    if (attempt < 5) await sleep(100 * (attempt + 1));
+  }
+  return false;
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isHydrating, setIsHydrating] = useState(true);
+  const signInInProgressRef = useRef(false);
 
   useEffect(() => {
     if (!isSupabaseConfigured()) {
@@ -31,24 +50,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const supabase = getSupabase();
-    let cancelled = false;
-
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!cancelled) {
-        setAccessToken(session?.access_token ?? null);
-        setIsHydrating(false);
-      }
-    });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (__DEV__) {
+        console.log('[auth] state', event, session?.user?.email ?? 'no-user');
+      }
+      if (signInInProgressRef.current && !session?.access_token) {
+        return;
+      }
       setAccessToken(session?.access_token ?? null);
       setIsHydrating(false);
     });
 
     return () => {
-      cancelled = true;
       subscription.unsubscribe();
     };
   }, []);
@@ -82,12 +98,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new AuthError('missing_supabase_env');
     }
     const supabase = getSupabase();
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.trim().toLowerCase(),
-      password,
-    });
-    if (error) throw mapSupabaseAuthError(error);
-    setAccessToken(data.session?.access_token ?? null);
+    const normalizedEmail = email.trim().toLowerCase();
+
+    signInInProgressRef.current = true;
+    try {
+      const timeoutMs = 20_000;
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(
+          () => reject(new AuthError('network', 'sign_in_timeout')),
+          timeoutMs
+        );
+      });
+
+      let data: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>['data'];
+      let error: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>['error'];
+      try {
+        ({ data, error } = await Promise.race([
+          supabase.auth.signInWithPassword({
+            email: normalizedEmail,
+            password,
+          }),
+          timeoutPromise,
+        ]));
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+      }
+
+      if (error) throw mapSupabaseAuthError(error);
+      const token = data.session?.access_token;
+      if (!token) {
+        if (__DEV__) console.warn('[auth] signIn: no session in response');
+        throw new AuthError('unknown', 'No session returned');
+      }
+
+      const persisted = await waitForPersistedSession(supabase, token);
+      if (!persisted) {
+        if (__DEV__) console.warn('[auth] signIn: session not persisted to storage');
+        throw new AuthError('unknown', 'Session not persisted (AsyncStorage?)');
+      }
+
+      if (__DEV__) console.log('[auth] signIn ok', normalizedEmail);
+      setAccessToken(token);
+    } finally {
+      signInInProgressRef.current = false;
+    }
   }, []);
 
   const signUp = useCallback(async (email: string, password: string): Promise<SignUpResult> => {

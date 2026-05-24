@@ -26,6 +26,7 @@ type CleanupSpotRow = {
   cleaned_by: string | null;
   report_photo_path: string | null;
   proof_path: string | null;
+  owner_acknowledged_at: string | null;
   cleaned_reward_claimed: boolean;
 };
 
@@ -44,6 +45,7 @@ function mapRow(row: CleanupSpotRow): CleanupSpot {
     cleanedBy: row.cleaned_by,
     reportPhotoPath: row.report_photo_path,
     proofPath: row.proof_path,
+    ownerAcknowledgedAt: row.owner_acknowledged_at,
     cleanedRewardClaimed: row.cleaned_reward_claimed ?? false,
     rewardMultiplier: 1,
     rewardTier: 'normal',
@@ -77,7 +79,7 @@ function isSpotActive(row: {
 }
 
 const SPOT_SELECT =
-  'id, user_id, latitude, longitude, kind, status, note, created_at, expires_at, cleaned_at, cleaned_by, report_photo_path, proof_path, cleaned_reward_claimed';
+  'id, user_id, latitude, longitude, kind, status, note, created_at, expires_at, cleaned_at, cleaned_by, report_photo_path, proof_path, owner_acknowledged_at, cleaned_reward_claimed';
 
 export type ActiveCleanupCountResult =
   | { ok: true; count: number }
@@ -239,6 +241,34 @@ export async function fetchInvolvedPendingCleanupInBounds(
   return (data as CleanupSpotRow[] | null)?.map(mapRow) ?? [];
 }
 
+export async function fetchOwnerUnacknowledgedCleanedInBounds(
+  userId: string,
+  bounds: CleanupSpotMapBounds
+): Promise<CleanupSpot[]> {
+  if (!isSupabaseConfigured()) return [];
+
+  const { data, error } = await getSupabase()
+    .from('cleanup_spots')
+    .select(SPOT_SELECT)
+    .eq('user_id', userId)
+    .eq('status', 'cleaned')
+    .is('owner_acknowledged_at', null)
+    .not('proof_path', 'is', null)
+    .gte('latitude', bounds.minLat)
+    .lte('latitude', bounds.maxLat)
+    .gte('longitude', bounds.minLng)
+    .lte('longitude', bounds.maxLng)
+    .order('cleaned_at', { ascending: false })
+    .limit(30);
+
+  if (error) {
+    if (__DEV__) console.warn('[cleanupSpots] fetch owner cleaned failed', error.message);
+    return [];
+  }
+
+  return (data as CleanupSpotRow[] | null)?.map(mapRow) ?? [];
+}
+
 export async function fetchUnclaimedCleanupRewards(userId: string): Promise<CleanupSpot[]> {
   if (!isSupabaseConfigured()) return [];
 
@@ -282,6 +312,7 @@ function mapInsertError(message: string): CreateCleanupSpotErrorCode {
   if (
     m.includes('report_photo_path') ||
     m.includes('proof_path') ||
+    m.includes('owner_acknowledged_at') ||
     m.includes('pending_review') ||
     m.includes('cleanup_spots_status_check')
   ) {
@@ -420,6 +451,25 @@ export async function submitCleanupProof(
   }
 
   return { ok: true, error: null };
+}
+
+export async function acknowledgeOwnerCleanupSpot(spotId: string): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
+
+  const { data, error } = await getSupabase()
+    .from('cleanup_spots')
+    .update({ owner_acknowledged_at: nowIso() })
+    .eq('id', spotId)
+    .eq('status', 'cleaned')
+    .is('owner_acknowledged_at', null)
+    .select('id');
+
+  if (error) {
+    if (__DEV__) console.warn('[cleanupSpots] owner acknowledge failed', error.message);
+    return false;
+  }
+
+  return (data?.length ?? 0) > 0;
 }
 
 /** @deprecated use submitCleanupProof */

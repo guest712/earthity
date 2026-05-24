@@ -1,8 +1,10 @@
 import { AuthError } from '@/lib/auth/authErrors';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { getSupabaseProjectLabel, isSupabaseConfigured } from '@/lib/supabase/client';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Colors } from '@/constants/theme';
+import { router } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -31,10 +33,12 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [devErrorDetail, setDevErrorDetail] = useState<string | null>(null);
   const [checkEmailSent, setCheckEmailSent] = useState(false);
 
   const onSubmit = useCallback(async () => {
     setErrorKey(null);
+    setDevErrorDetail(null);
     setCheckEmailSent(false);
     const trimmed = email.trim();
     if (!EMAIL_RE.test(trimmed)) {
@@ -51,11 +55,15 @@ export default function LoginScreen() {
         const result = await signUp(trimmed, password);
         if (result === 'confirmation_email_sent') {
           setCheckEmailSent(true);
+        } else {
+          router.replace('/');
         }
       } else {
         await signIn(trimmed, password);
+        router.replace('/');
       }
     } catch (e) {
+      if (__DEV__) console.warn('[login] submit failed', e);
       if (e instanceof AuthError) {
         if (e.code === 'missing_supabase_env') {
           setErrorKey('missing_api');
@@ -70,8 +78,16 @@ export default function LoginScreen() {
         } else {
           setErrorKey('unknown');
         }
+        if (__DEV__) {
+          setDevErrorDetail(
+            e.message && e.message !== e.code ? `${e.code}: ${e.message}` : e.code
+          );
+        } else {
+          setDevErrorDetail(null);
+        }
       } else {
         setErrorKey('network');
+        setDevErrorDetail(e instanceof Error ? e.message : null);
       }
     } finally {
       setSubmitting(false);
@@ -98,6 +114,7 @@ export default function LoginScreen() {
                     : null;
 
   const isSignUp = mode === 'sign_up';
+  const devProjectLabel = __DEV__ ? getSupabaseProjectLabel() : null;
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
@@ -108,6 +125,9 @@ export default function LoginScreen() {
         <View style={styles.inner}>
           <Text style={[styles.title, { color: palette.text }]}>{t.authTitle}</Text>
           <Text style={[styles.subtitle, { color: palette.icon }]}>{t.authSubtitle}</Text>
+          {__DEV__ && isSupabaseConfigured() && devProjectLabel ? (
+            <Text style={styles.devProject}>dev → {devProjectLabel}</Text>
+          ) : null}
 
           <Text style={[styles.label, { color: palette.text }]}>{t.authEmailLabel}</Text>
           <TextInput
@@ -125,7 +145,11 @@ export default function LoginScreen() {
           <TextInput
             style={[styles.input, { color: palette.text, borderColor: palette.icon }]}
             secureTextEntry
-            textContentType="password"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="off"
+            importantForAutofill="no"
+            textContentType={Platform.OS === 'ios' ? 'password' : 'none'}
             value={password}
             onChangeText={setPassword}
             editable={!submitting}
@@ -141,6 +165,9 @@ export default function LoginScreen() {
           ) : null}
 
           {errorText ? <Text style={styles.error}>{errorText}</Text> : null}
+          {__DEV__ && devErrorDetail ? (
+            <Text style={styles.devError}>{devErrorDetail}</Text>
+          ) : null}
 
           <Pressable
             style={[styles.button, { opacity: submitting ? 0.6 : 1 }]}
@@ -163,6 +190,7 @@ export default function LoginScreen() {
             style={styles.switchMode}
             onPress={() => {
               setErrorKey(null);
+              setDevErrorDetail(null);
               setCheckEmailSent(false);
               setMode((prev) => (prev === 'sign_in' ? 'sign_up' : 'sign_in'));
             }}
@@ -189,6 +217,14 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 28, fontWeight: '700', textAlign: 'center' },
   subtitle: { fontSize: 15, textAlign: 'center', marginTop: 10, marginBottom: 28 },
+  devProject: {
+    fontSize: 11,
+    textAlign: 'center',
+    color: 'rgba(90, 173, 106, 0.85)',
+    marginTop: -18,
+    marginBottom: 20,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+  },
   label: { fontSize: 14, fontWeight: '600', marginBottom: 6 },
   input: {
     borderWidth: 1,
@@ -203,6 +239,13 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 14,
     fontSize: 14,
+  },
+  devError: {
+    color: 'rgba(255,180,180,0.85)',
+    textAlign: 'center',
+    marginBottom: 14,
+    fontSize: 11,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   successBox: {
     backgroundColor: 'rgba(90, 173, 106, 0.15)',

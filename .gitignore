@@ -41,6 +41,14 @@ yarn-error.*
 .env.*
 !.env.example
 .env*.local
+credentials.json
+**/service_role*
+*.secret
+
+# Supabase CLI local secrets
+supabase/.env
+supabase/.env.local
+supabase/.temp/
 
 # typescript
 *.tsbuildinfo

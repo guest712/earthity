@@ -36,6 +36,8 @@ GOOGLE_MAPS_API_KEY=...
 | 009 | `supabase/migrations/009_grants_authenticated.sql` | **GRANT** `saves` + `cleanup_spots` для `authenticated` |
 | 010 | `supabase/migrations/010_cleanup_pending_proof.sql` | Уборка → `pending_cleanup`; награда после `cleaned` + claim |
 | 011 | `supabase/migrations/011_storage_update_policy.sql` | Storage UPDATE для retry/upsert в `cleanup-photos` |
+| 012 | `supabase/migrations/012_owner_acknowledged.sql` | Автор видит cleaned-метку до «Понятно» (`owner_acknowledged_at`) |
+| 013 | `supabase/migrations/013_moderators_rls.sql` | In-app модерация: `app_moderators` + RLS очереди |
 
 После каждой миграции: проверить **Table Editor** и **Authentication → Policies**.
 
@@ -81,7 +83,23 @@ Shared метки на карте.
 - **Новая метка** → `pending_review` → аппрув → `open`  
 - **Уборка** → фото → `pending_cleanup` → аппрув → `cleaned` → **награда** при следующем открытии карты
 
-### Модерация (ручная, Supabase Dashboard)
+### Модерация in-app (рекомендуется)
+
+1. Run **013** в SQL Editor.
+2. Добавь себя модератором (один раз на проект):
+
+```sql
+insert into public.app_moderators (user_id)
+select id from auth.users where email = 'твой@email.com'
+on conflict (user_id) do nothing;
+```
+
+3. В приложении: **Профиль → Настройки → Очередь модерации**.
+4. Карточка: **До | После**, кнопки **Одобрить / Отклонить** (без SQL).
+
+Экран: `app/(app)/moderation.tsx`. Логика: `lib/supabase/moderation.ts`.
+
+### Модерация (ручная SQL — запасной вариант)
 
 #### 1. Новая метка на карте
 
@@ -106,6 +124,8 @@ update public.cleanup_spots
 set status = 'cleaned', cleaned_at = now()
 where id = 'UUID' and status = 'pending_cleanup';
 ```
+
+После аппрува **автор метки** (`user_id`) видит зелёную метку на карте с фото proof в попапе, пока не нажмёт «Понятно» (`owner_acknowledged_at`). Остальным метка не показывается.
 
 Отклонить (метка снова открыта для других):
 
@@ -154,7 +174,7 @@ where id = 'UUID' and status = 'pending_cleanup';
 
 ## Dev checklist
 
-- [ ] Миграции 001–**011** применены
+- [ ] Миграции 001–**013** применены
 - [ ] Bucket `cleanup-photos` в Storage
 - [ ] RLS включён на обеих таблицах
 - [ ] `.env` с URL и anon key

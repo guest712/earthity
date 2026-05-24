@@ -20,6 +20,14 @@ export function getCleanupSpotMarkerStyle(
     };
   }
 
+  if (spot.status === 'cleaned') {
+    return {
+      backgroundColor: selected ? 'rgba(90,173,106,0.45)' : 'rgba(70,140,90,0.28)',
+      borderColor: '#5aad6a',
+      borderWidth: selected ? 2 : 1,
+    };
+  }
+
   if (selected) {
     return {
       backgroundColor: 'rgba(232,160,80,0.4)',

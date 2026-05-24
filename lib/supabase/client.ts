@@ -15,6 +15,18 @@ export function isSupabaseConfigured(): boolean {
   return readSupabaseEnv() != null;
 }
 
+/** Dev-only label: project ref from Supabase URL (e.g. `abcdxyz`). */
+export function getSupabaseProjectLabel(): string | null {
+  const env = readSupabaseEnv();
+  if (!env) return null;
+  try {
+    const host = new URL(env.url).hostname;
+    return host.split('.')[0] ?? host;
+  } catch {
+    return env.url;
+  }
+}
+
 export function getSupabase(): SupabaseClient {
   if (client) return client;
   const env = readSupabaseEnv();

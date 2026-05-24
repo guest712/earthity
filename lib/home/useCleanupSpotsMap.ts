@@ -23,7 +23,9 @@ import {
   fetchInvolvedPendingCleanupInBounds,
   fetchOwnActiveCleanupSpots,
   fetchOwnPendingCleanupSpotsInBounds,
+  fetchOwnerUnacknowledgedCleanedInBounds,
   fetchUnclaimedCleanupRewards,
+  acknowledgeOwnerCleanupSpot,
   getCurrentAuthUserId,
   regionToCleanupBounds,
   submitCleanupProof,
@@ -109,12 +111,13 @@ export function useCleanupSpotsMap({
       }
       const bounds = regionToCleanupBounds(region);
       const userId = await getCurrentAuthUserId();
-      const [publicSpots, pendingOwn, pendingCleanup] = await Promise.all([
+      const [publicSpots, pendingOwn, pendingCleanup, ownerCleaned] = await Promise.all([
         fetchCleanupSpotsInBounds(bounds),
         userId ? fetchOwnPendingCleanupSpotsInBounds(userId, bounds) : Promise.resolve([]),
         userId ? fetchInvolvedPendingCleanupInBounds(userId, bounds) : Promise.resolve([]),
+        userId ? fetchOwnerUnacknowledgedCleanedInBounds(userId, bounds) : Promise.resolve([]),
       ]);
-      setSpots(mergeSpotsById(publicSpots, pendingOwn, pendingCleanup));
+      setSpots(mergeSpotsById(publicSpots, pendingOwn, pendingCleanup, ownerCleaned));
       await claimUnclaimedCleanupRewards();
     },
     [claimUnclaimedCleanupRewards]
@@ -394,6 +397,28 @@ export function useCleanupSpotsMap({
     ]);
   }, [mapRegion, refreshSpots, selectedSpot, t]);
 
+  const acknowledgeSelectedOwnerCleanup = useCallback(() => {
+    if (!selectedSpot) return;
+
+    void (async () => {
+      setIsSubmitting(true);
+      try {
+        const ok = await acknowledgeOwnerCleanupSpot(selectedSpot.id);
+        if (!ok) {
+          Alert.alert(t.cleanupReportError, t.cleanupReportErrorMigration);
+          return;
+        }
+        setSpots((prev) => prev.filter((s) => s.id !== selectedSpot.id));
+        setSelectedSpot(null);
+        if (mapRegion) {
+          await refreshSpots(mapRegion);
+        }
+      } finally {
+        setIsSubmitting(false);
+      }
+    })();
+  }, [mapRegion, refreshSpots, selectedSpot, t]);
+
   return {
     cleanupSpots: spots,
     selectedCleanupSpot: selectedSpot,
@@ -410,5 +435,6 @@ export function useCleanupSpotsMap({
     dismissCleanupSpot: dismissSpot,
     markSelectedCleanupCleaned: markSelectedCleaned,
     deleteSelectedOwnCleanupSpot: deleteSelectedOwnSpot,
+    acknowledgeSelectedOwnerCleanup,
   };
 }

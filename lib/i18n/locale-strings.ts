@@ -208,4 +208,20 @@ export interface LocaleStrings {
   cleanupCleanupPendingSuccess: string;
   cleanupRewardApprovedTitle: string;
   cleanupRewardApprovedBody: string;
+  cleanupSpotReportPhotoLabel: string;
+  cleanupSpotProofPhotoLabel: string;
+  cleanupSpotOwnerCleanedTitle: string;
+  cleanupSpotOwnerCleanedHint: string;
+  cleanupSpotOwnerAcknowledge: string;
+  moderationOpenQueue: string;
+  moderationScreenTitle: string;
+  moderationReportTitle: string;
+  moderationCleanupTitle: string;
+  moderationApprove: string;
+  moderationReject: string;
+  moderationEmpty: string;
+  moderationNotAllowed: string;
+  moderationBack: string;
+  moderationErrorTitle: string;
+  moderationErrorBody: string;
 }
