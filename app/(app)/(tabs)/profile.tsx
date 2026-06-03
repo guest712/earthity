@@ -6,7 +6,8 @@ import { useAuth } from '@/lib/auth/AuthContext';
 import { loadSave, updateSave } from '../../../lib/storage/storage';
 import { useTranslation } from '../../../lib/i18n/useTranslation';
 import { useFocusEffect } from '@react-navigation/native';
-import { AVATARS, DEFAULT_AVATAR_ID } from '../../../features/profile/avatar.constants';
+import { DEFAULT_AVATAR_ID, getAvatarById } from '../../../features/profile/avatar.constants';
+import { getSelectableAvatars } from '../../../features/profile/avatar.logic';
 import { ProfileAchievementsPanel } from '../../../components/profile/ProfileAchievementsPanel';
 import { ProfileStatsPanel } from '../../../components/profile/ProfileStatsPanel';
 import { isCurrentUserModerator } from '../../../lib/supabase/moderation';
@@ -103,6 +104,7 @@ export default function ProfileScreen() {
   const [titleEmoji, setTitleEmoji] = useState('');
   const [pickingAvatar, setPickingAvatar] = useState(false);
   const [pickingTitle, setPickingTitle] = useState(false);
+  const [unlockedAvatars, setUnlockedAvatars] = useState<string[]>([]);
   const [availableTitles, setAvailableTitles] = useState<AvailableTitle[]>([]);
   const [selectedTitleId, setSelectedTitleId] = useState('');
 
@@ -114,7 +116,8 @@ export default function ProfileScreen() {
     }
   }, [params.profileTab]);
 
-  const currentAvatar = AVATARS.find((a) => a.id === avatar) ?? AVATARS[0];
+  const currentAvatar = getAvatarById(avatar) ?? getAvatarById(DEFAULT_AVATAR_ID)!;
+  const selectableAvatars = getSelectableAvatars(unlockedAvatars);
   const levelKey = getLevelKey(xp);
   const levelName = t[levelKey];
   const nextXp = xp < 50 ? 50 : xp < 150 ? 150 : xp < 300 ? 300 : 500;
@@ -142,6 +145,7 @@ export default function ProfileScreen() {
           setXp(save.xp);
           setDeeds(save.deeds);
           setAvatar(save.avatar);
+          setUnlockedAvatars(save.unlockedAvatars);
           setName(save.name);
           setTitle(save.selectedTitleName || '');
           setTitleEmoji(save.selectedTitleEmoji || '');
@@ -170,6 +174,7 @@ export default function ProfileScreen() {
   );
 
   async function saveAvatar(id: string) {
+    if (!unlockedAvatars.includes(id)) return;
     setAvatar(id);
     setPickingAvatar(false);
     await updateSave({ avatar: id });
@@ -238,7 +243,7 @@ export default function ProfileScreen() {
 
             {pickingAvatar && (
               <View style={styles.avatarGrid}>
-                {AVATARS.map(a => (
+                {selectableAvatars.map((a) => (
                   <TouchableOpacity
                     key={a.id}
                     style={[styles.avatarOption, avatar === a.id && styles.avatarOptionActive]}

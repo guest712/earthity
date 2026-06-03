@@ -118,6 +118,9 @@ export interface LocaleStrings {
   onboardingSafetyText: string;
   onboardingPrincipleTitle: string;
   onboardingPrincipleText: string;
+  starterAvatarTitle: string;
+  starterAvatarSubtitle: string;
+  starterAvatarContinue: string;
   dropToastPrefix: string;
   questLockedNeed: string;
   questUnlockedToast: string;
@@ -134,6 +137,8 @@ export interface LocaleStrings {
   shopPriceDobri: string;
   shopNotEnoughDobri: string;
   shopItemComingSoon: string;
+  shopAvatarOwned: string;
+  shopPurchaseSuccess: string;
   shopYourDobri: string;
   craftTitle: string;
   craftSubtitle: string;
