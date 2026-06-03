@@ -126,6 +126,15 @@ export interface LocaleStrings {
   invCatQuestItems: string;
   invCatCrafted: string;
   tabCraft: string;
+  tabShop: string;
+  shopTitle: string;
+  shopSubtitle: string;
+  shopCategoryAvatars: string;
+  shopEmptySlot: string;
+  shopPriceDobri: string;
+  shopNotEnoughDobri: string;
+  shopItemComingSoon: string;
+  shopYourDobri: string;
   craftTitle: string;
   craftSubtitle: string;
   craftButton: string;

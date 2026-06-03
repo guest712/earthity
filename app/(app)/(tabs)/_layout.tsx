@@ -48,6 +48,13 @@ function TabsContent() {
         }}
       />
       <Tabs.Screen
+        name="shop"
+        options={{
+          title: t.tabShop,
+          tabBarIcon: () => <Text style={{ fontSize: 22 }}>🛒</Text>,
+        }}
+      />
+      <Tabs.Screen
         name="craft"
         options={{
           title: t.tabCraft,
