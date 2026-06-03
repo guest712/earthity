@@ -1,7 +1,6 @@
 import '../../../lib/home/preloadHomeModels';
 
-import { resetSaveToDefaults } from '../../../lib/storage/save.repository';
-import { BIO_PICKUP_AMOUNT } from '../../../features/resources/resource.constants';
+import { resetSaveToDefaults, patchSave } from '../../../lib/storage/save.repository';
 import { LANGS, FLAG } from '../../../lib/i18n/i18n';
 import { getLevelName } from '../../../lib/shared/game-utils';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
@@ -13,6 +12,7 @@ import { Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
 import Onboarding from '@/app/(app)/(tabs)/onboarding';
+import StarterAvatarPicker from '../../../components/onboarding/StarterAvatarPicker';
 import WelcomeVideoScreen from '@/components/welcome/WelcomeVideoScreen';
 import { Redirect, useRouter } from 'expo-router';
 import HomeScreenDevTools from '../../../components/home/HomeScreenDevTools';
@@ -29,7 +29,11 @@ import { useLocationState } from '../../../features/location/useLocationState';
 import { useAppLanguage } from '../../../lib/i18n/LanguageContext';
 import { useInventory } from '../../../features/inventory/inventory.context';
 import { useDailyQuests } from '../../../features/dailyQuests/dailyQuests.context';
-import { AVATARS, DEFAULT_AVATAR_ID } from '../../../features/profile/avatar.constants';
+import {
+  DEFAULT_AVATAR_ID,
+  getAvatarById,
+  type StarterAvatarId,
+} from '../../../features/profile/avatar.constants';
 import { useCreatureMapSpawns } from '../../../lib/home/useCreatureMapSpawns';
 import { useHomeMapCamera } from '../../../lib/home/useHomeMapCamera';
 import { useHomeRewardFeedback } from '../../../lib/home/useHomeRewardFeedback';
@@ -91,6 +95,7 @@ function HomeScreenInner() {
   const [category, setCategory] = useState<'all' | 'outdoor' | 'home'>('all');
   const [onboarded, setOnboarded] = useState(false);
   const [welcomeVideoSeen, setWelcomeVideoSeen] = useState(false);
+  const [starterAvatarChosen, setStarterAvatarChosen] = useState(false);
   const [streak, setStreak] = useState(0);
   const { location, isLocationFallback, heading } = useLocationState();
   const [lastOpenDate, setLastOpenDate] = useState('');
@@ -190,6 +195,7 @@ function HomeScreenInner() {
       completed,
       onboarded,
       welcomeVideoSeen,
+      starterAvatarChosen,
       outdoorDeeds,
       homeDeeds,
       petDeeds,
@@ -214,6 +220,7 @@ function HomeScreenInner() {
       completed,
       onboarded,
       welcomeVideoSeen,
+      starterAvatarChosen,
       outdoorDeeds,
       homeDeeds,
       petDeeds,
@@ -244,6 +251,7 @@ function HomeScreenInner() {
       setCompleted,
       setOnboarded,
       setWelcomeVideoSeen,
+      setStarterAvatarChosen,
       setOutdoorDeeds,
       setHomeDeeds,
       setPetDeeds,
@@ -400,12 +408,24 @@ function HomeScreenInner() {
     setSelectedSpawn,
   });
 
+  const handleStarterAvatarConfirm = useCallback((avatarId: StarterAvatarId) => {
+    setAvatar(avatarId);
+    setStarterAvatarChosen(true);
+    void patchSave({ avatar: avatarId, starterAvatarChosen: true }).catch((e) => {
+      console.warn('Starter avatar save error', e);
+    });
+  }, []);
+
   if (!lang) {
     return <HomeLanguagePicker onSelectLanguage={setAppLanguage} />;
   }
 
   if (!onboarded && !welcomeVideoSeen) {
     return <WelcomeVideoScreen onDone={() => setWelcomeVideoSeen(true)} />;
+  }
+
+  if (!onboarded && !starterAvatarChosen) {
+    return <StarterAvatarPicker onConfirm={handleStarterAvatarConfirm} />;
   }
 
   if (!onboarded) {
@@ -418,7 +438,7 @@ function HomeScreenInner() {
   const prevXp = xp < 50 ? 0 : xp < 150 ? 50 : xp < 300 ? 150 : 300;
   const xpProgress = Math.min(100, ((xp - prevXp) / (nextXp - prevXp)) * 100);
 
-  const currentAvatar = AVATARS.find((item) => item.id === avatar) ?? AVATARS[0];
+  const currentAvatar = getAvatarById(avatar) ?? getAvatarById(DEFAULT_AVATAR_ID)!;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -448,8 +468,18 @@ function HomeScreenInner() {
         onToggleAutoCompass3D={() => setAutoCompass3DEnabled((v) => !v)}
         onOpenThreeTest={() => router.push('/three-test')}
         onDevAddWater3={() => addWaterInv(3)}
-        onDevAddFeed3={() => addFeedInv(3)}
-        onDevAddBio={() => addTrashInv('bio', BIO_PICKUP_AMOUNT)}
+        onDevAddFeed10={() => addFeedInv(10)}
+        onDevAddAllTrash10={() => {
+          addTrashInv('plastic', 10);
+          addTrashInv('glass', 10);
+          addTrashInv('paper', 10);
+          addTrashInv('bio', 10);
+        }}
+        onDevAddDobri1000={() => {
+          setDobri((d) => d + 1000);
+          setTotalDobri((d) => d + 1000);
+        }}
+        onDevAddXp1000={() => setXp((x) => x + 1000)}
         onResetSave={async () => {
           const reset = await resetSaveToDefaults();
           syncHomeBootstrapFromEarthitySave(reset, {
@@ -460,6 +490,7 @@ function HomeScreenInner() {
             setCompleted,
             setOnboarded,
             setWelcomeVideoSeen,
+            setStarterAvatarChosen,
             setOutdoorDeeds,
             setHomeDeeds,
             setPetDeeds,

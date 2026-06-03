@@ -15,8 +15,10 @@ export type HomeScreenDevToolsProps = {
   onToggleAutoCompass3D: () => void;
   onOpenThreeTest: () => void;
   onDevAddWater3: () => void;
-  onDevAddFeed3: () => void;
-  onDevAddBio: () => void;
+  onDevAddFeed10: () => void;
+  onDevAddAllTrash10: () => void;
+  onDevAddDobri1000: () => void;
+  onDevAddXp1000: () => void;
   onResetSave: () => Promise<void>;
   /** Player AR (3D-model on map). Drives both the WorldMap marker visibility and `MapARScene` player object. */
   playerArEnabled?: boolean;
@@ -40,8 +42,10 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
     onToggleAutoCompass3D,
     onOpenThreeTest,
     onDevAddWater3,
-    onDevAddFeed3,
-    onDevAddBio,
+    onDevAddFeed10,
+    onDevAddAllTrash10,
+    onDevAddDobri1000,
+    onDevAddXp1000,
     onResetSave,
     playerArEnabled,
     onTogglePlayerAr,
@@ -101,11 +105,17 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
           <TouchableOpacity style={styles.devPanelBtn} onPress={onDevAddWater3}>
             <Text style={styles.devPanelBtnText}>+3 water</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.devPanelBtn} onPress={onDevAddFeed3}>
-            <Text style={styles.devPanelBtnText}>+3 feed</Text>
+          <TouchableOpacity style={styles.devPanelBtn} onPress={onDevAddFeed10}>
+            <Text style={styles.devPanelBtnText}>+10 feed</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.devPanelBtn} onPress={onDevAddBio}>
-            <Text style={styles.devPanelBtnText}>+bio</Text>
+          <TouchableOpacity style={styles.devPanelBtn} onPress={onDevAddAllTrash10}>
+            <Text style={styles.devPanelBtnText}>+10 all trash</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.devPanelBtn} onPress={onDevAddDobri1000}>
+            <Text style={styles.devPanelBtnText}>+1000 dobri</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.devPanelBtn} onPress={onDevAddXp1000}>
+            <Text style={styles.devPanelBtnText}>+1000 xp</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.devPanelBtnDanger}
