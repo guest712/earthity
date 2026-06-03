@@ -2,8 +2,10 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
 
+import { AVATAR_LABELS } from '../../features/profile/avatar.constants';
 import { applyAvatarPurchase, checkAvatarPurchase } from '../../features/shop/shop.logic';
 import type { ShopListing } from '../../features/shop/shop.types';
+import { formatTemplate } from '../i18n/formatTemplate';
 import { useTranslation } from '../i18n/useTranslation';
 import { loadSave, updateSave } from '../storage/storage';
 
@@ -24,6 +26,40 @@ export function useShopScreen() {
     }, [reloadShopState])
   );
 
+  const equipAvatar = useCallback(
+    (avatarId: string) => {
+      void updateSave({ avatar: avatarId })
+        .then(() => {
+          Alert.alert(t.shopEquipNow, AVATAR_LABELS[avatarId] ?? avatarId);
+        })
+        .catch((e) => {
+          console.warn('Shop equip error', e);
+        });
+    },
+    [t]
+  );
+
+  const completePurchase = useCallback(
+    (listing: ShopListing) => {
+      void (async () => {
+        const save = await loadSave();
+        const patch = applyAvatarPurchase(save, listing);
+        const next = await updateSave(patch);
+        setDobri(next.dobri);
+        setUnlockedAvatars(next.unlockedAvatars);
+
+        const name = AVATAR_LABELS[listing.avatarId] ?? listing.avatarId;
+        Alert.alert(t.shopPurchaseSuccess, undefined, [
+          { text: t.shopEquipLater, style: 'cancel' },
+          { text: t.shopEquipNow, onPress: () => equipAvatar(listing.avatarId) },
+        ]);
+      })().catch((e) => {
+        console.warn('Shop purchase error', e);
+      });
+    },
+    [equipAvatar, t]
+  );
+
   const tryPurchase = useCallback(
     (listing: ShopListing) => {
       void (async () => {
@@ -31,7 +67,10 @@ export function useShopScreen() {
         const result = checkAvatarPurchase(save, listing);
 
         if (result === 'already_owned') {
-          Alert.alert(t.shopAvatarOwned);
+          Alert.alert(t.shopAvatarOwned, undefined, [
+            { text: t.shopEquipLater, style: 'cancel' },
+            { text: t.shopEquipNow, onPress: () => equipAvatar(listing.avatarId) },
+          ]);
           return;
         }
         if (result === 'not_enough_dobri') {
@@ -39,16 +78,24 @@ export function useShopScreen() {
           return;
         }
 
-        const patch = applyAvatarPurchase(save, listing);
-        const next = await updateSave(patch);
-        setDobri(next.dobri);
-        setUnlockedAvatars(next.unlockedAvatars);
-        Alert.alert(t.shopPurchaseSuccess);
+        const name = AVATAR_LABELS[listing.avatarId] ?? listing.avatarId;
+        Alert.alert(
+          t.shopPurchaseConfirmTitle,
+          formatTemplate(t.shopPurchaseConfirmMessage, {
+            name,
+            price: String(listing.priceDobri),
+            currency: t.dobriki,
+          }),
+          [
+            { text: t.no, style: 'cancel' },
+            { text: t.yes, onPress: () => completePurchase(listing) },
+          ]
+        );
       })().catch((e) => {
-        console.warn('Shop purchase error', e);
+        console.warn('Shop purchase check error', e);
       });
     },
-    [t]
+    [completePurchase, equipAvatar, t]
   );
 
   return { dobri, unlockedAvatars, tryPurchase };

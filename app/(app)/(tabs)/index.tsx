@@ -1,6 +1,7 @@
 import '../../../lib/home/preloadHomeModels';
 
 import { resetSaveToDefaults, patchSave } from '../../../lib/storage/save.repository';
+import { updateSave } from '../../../lib/storage/storage';
 import { LANGS, FLAG } from '../../../lib/i18n/i18n';
 import { getLevelName } from '../../../lib/shared/game-utils';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
@@ -27,6 +28,7 @@ import HomeLanguagePicker from '../../../components/home/HomeLanguagePicker';
 import { useCreatureSystem } from '../../../features/creatures/creature.hook';
 import { useLocationState } from '../../../features/location/useLocationState';
 import { useAppLanguage } from '../../../lib/i18n/LanguageContext';
+import { useOnboardingGate } from '../../../lib/onboarding/OnboardingGateContext';
 import { useInventory } from '../../../features/inventory/inventory.context';
 import { useDailyQuests } from '../../../features/dailyQuests/dailyQuests.context';
 import {
@@ -93,7 +95,7 @@ function HomeScreenInner() {
   const [completed, setCompleted] = useState<number[]>([]);
   const [selected, setSelected] = useState<Quest | null>(null);
   const [category, setCategory] = useState<'all' | 'outdoor' | 'home'>('all');
-  const [onboarded, setOnboarded] = useState(false);
+  const { onboarded, setOnboarded } = useOnboardingGate();
   const [welcomeVideoSeen, setWelcomeVideoSeen] = useState(false);
   const [starterAvatarChosen, setStarterAvatarChosen] = useState(false);
   const [streak, setStreak] = useState(0);
@@ -476,10 +478,24 @@ function HomeScreenInner() {
           addTrashInv('bio', 10);
         }}
         onDevAddDobri1000={() => {
-          setDobri((d) => d + 1000);
-          setTotalDobri((d) => d + 1000);
+          void updateSave((current) => {
+            const nextDobri = current.dobri + 1000;
+            return {
+              dobri: nextDobri,
+              totalDobri: Math.max(current.totalDobri, nextDobri),
+            };
+          })
+            .then((next) => {
+              setDobri(next.dobri);
+              setTotalDobri(next.totalDobri);
+            })
+            .catch((e) => console.warn('DEV dobri patch error', e));
         }}
-        onDevAddXp1000={() => setXp((x) => x + 1000)}
+        onDevAddXp1000={() => {
+          void updateSave((current) => ({ xp: current.xp + 1000 }))
+            .then((next) => setXp(next.xp))
+            .catch((e) => console.warn('DEV xp patch error', e));
+        }}
         onResetSave={async () => {
           const reset = await resetSaveToDefaults();
           syncHomeBootstrapFromEarthitySave(reset, {

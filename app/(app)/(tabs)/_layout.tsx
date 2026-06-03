@@ -8,6 +8,7 @@ import {
   useDailyQuests,
 } from '../../../features/dailyQuests/dailyQuests.context';
 import { useTranslation } from '../../../lib/i18n/useTranslation';
+import { OnboardingGateProvider, useOnboardingGate } from '../../../lib/onboarding/OnboardingGateContext';
 import { Tabs } from 'expo-router';
 import React from 'react';
 import { Text } from 'react-native';
@@ -16,6 +17,8 @@ function TabsContent() {
   const colorScheme = useColorScheme();
   const { t } = useTranslation();
   const { claimableCount } = useDailyQuests();
+  const { onboarded } = useOnboardingGate();
+  const tabHref = onboarded ? undefined : null;
 
   return (
     <Tabs
@@ -35,6 +38,7 @@ function TabsContent() {
       <Tabs.Screen
         name="profile"
         options={{
+          href: tabHref,
           title: t.tabProfile,
           tabBarIcon: () => <Text style={{ fontSize: 22 }}>👤</Text>,
         }}
@@ -43,6 +47,7 @@ function TabsContent() {
       <Tabs.Screen
         name="inventory"
         options={{
+          href: tabHref,
           title: t.tabInventory,
           tabBarIcon: () => <Text style={{ fontSize: 22 }}>🎒</Text>,
         }}
@@ -50,6 +55,7 @@ function TabsContent() {
       <Tabs.Screen
         name="shop"
         options={{
+          href: tabHref,
           title: t.tabShop,
           tabBarIcon: () => <Text style={{ fontSize: 22 }}>🛒</Text>,
         }}
@@ -57,6 +63,7 @@ function TabsContent() {
       <Tabs.Screen
         name="craft"
         options={{
+          href: tabHref,
           title: t.tabCraft,
           tabBarIcon: () => <Text style={{ fontSize: 22 }}>♻️</Text>,
         }}
@@ -64,6 +71,7 @@ function TabsContent() {
       <Tabs.Screen
         name="daily"
         options={{
+          href: tabHref,
           title: t.tabDaily,
           tabBarBadge: claimableCount > 0 ? claimableCount : undefined,
           tabBarBadgeStyle: {
@@ -78,6 +86,7 @@ function TabsContent() {
       <Tabs.Screen
   name="diary"
   options={{
+    href: tabHref,
     title: t.tabDiary,
     tabBarIcon: ({ focused }) => (
   <Text
@@ -110,10 +119,12 @@ function TabsContent() {
 
 export default function TabLayout() {
   return (
-    <InventoryProvider>
-      <DailyQuestsProvider>
-        <TabsContent />
-      </DailyQuestsProvider>
-    </InventoryProvider>
+    <OnboardingGateProvider>
+      <InventoryProvider>
+        <DailyQuestsProvider>
+          <TabsContent />
+        </DailyQuestsProvider>
+      </InventoryProvider>
+    </OnboardingGateProvider>
   );
 }

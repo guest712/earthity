@@ -139,6 +139,10 @@ export interface LocaleStrings {
   shopItemComingSoon: string;
   shopAvatarOwned: string;
   shopPurchaseSuccess: string;
+  shopPurchaseConfirmTitle: string;
+  shopPurchaseConfirmMessage: string;
+  shopEquipNow: string;
+  shopEquipLater: string;
   shopYourDobri: string;
   craftTitle: string;
   craftSubtitle: string;
