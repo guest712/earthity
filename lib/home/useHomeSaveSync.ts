@@ -17,6 +17,7 @@ export type HomeAutosavePatch = Pick<
   | 'lang'
   | 'onboarded'
   | 'welcomeVideoSeen'
+  | 'starterAvatarChosen'
   | 'outdoorDeeds'
   | 'homeDeeds'
   | 'petDeeds'

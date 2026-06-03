@@ -5,10 +5,38 @@ export type AvatarOption = {
   image: ImageRequireSource;
 };
 
+export const DEFAULT_AVATAR_ID = 'earthity';
+
+/** Free choice on first launch — before onboarding slides. */
+export const STARTER_AVATAR_IDS = ['earthity', 'luna'] as const;
+
+export type StarterAvatarId = (typeof STARTER_AVATAR_IDS)[number];
+
+/** Paid avatars — unlocked via shop. */
+export const SHOP_AVATAR_IDS = ['lumi', 'earthity1'] as const;
+
+export type ShopAvatarId = (typeof SHOP_AVATAR_IDS)[number];
+
+export const AVATAR_LABELS: Record<string, string> = {
+  earthity: 'Earthity',
+  luna: 'Luna',
+  lumi: 'Lumi',
+  earthity1: 'Earthity II',
+};
+
 export const AVATARS: AvatarOption[] = [
-  { id: 'lumi', image: require('../../assets/images/avatars/lumi.png') },
   { id: 'earthity', image: require('../../assets/images/avatars/earthity.png') },
-  { id: 'loone', image: require('../../assets/images/avatars/loone.png') },
+  { id: 'luna', image: require('../../assets/images/avatars/loone.png') },
+  { id: 'lumi', image: require('../../assets/images/avatars/lumi.png') },
+  { id: 'earthity1', image: require('../../assets/images/avatars/earthity1.png') },
 ];
 
-export const DEFAULT_AVATAR_ID = 'lumi';
+export function getAvatarById(id: string): AvatarOption | undefined {
+  return AVATARS.find((a) => a.id === id);
+}
+
+export function getStarterAvatars(): AvatarOption[] {
+  return STARTER_AVATAR_IDS.map((id) => getAvatarById(id)).filter(
+    (a): a is AvatarOption => a != null
+  );
+}

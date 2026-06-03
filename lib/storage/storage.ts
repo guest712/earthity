@@ -1,4 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { STARTER_AVATAR_IDS } from '../../features/profile/avatar.constants';
+import { normalizeUnlockedAvatars } from '../../features/profile/avatar.logic';
 import type {
   ActiveDailyQuest,
   CraftedItemId,
@@ -261,6 +263,14 @@ function normalizeSave(input: unknown): EarthitySave {
   const resourceRespawnUntil = normalizeResourceRespawnUntil(source.resourceRespawnUntil);
   const creatureMapSpawns = normalizeCreatureMapSpawnsSave(source.creatureMapSpawns, defaultSave.creatureMapSpawns);
 
+  const avatar =
+    typeof merged.avatar === 'string'
+      ? merged.avatar === 'loone'
+        ? 'luna'
+        : merged.avatar
+      : defaultSave.avatar;
+  const unlockedAvatars = normalizeUnlockedAvatars(source.unlockedAvatars, avatar);
+
   return {
     saveVersion: SAVE_VERSION,
     dobri: toNonNegativeNumber(source.dobri, defaultSave.dobri),
@@ -271,6 +281,9 @@ function normalizeSave(input: unknown): EarthitySave {
     lang: merged.lang ?? defaultSave.lang,
     onboarded: Boolean(merged.onboarded),
     welcomeVideoSeen: Boolean(merged.welcomeVideoSeen),
+    starterAvatarChosen: merged.onboarded
+      ? true
+      : Boolean(merged.starterAvatarChosen),
     outdoorDeeds: toNonNegativeNumber(source.outdoorDeeds, defaultSave.outdoorDeeds),
     homeDeeds: toNonNegativeNumber(source.homeDeeds, defaultSave.homeDeeds),
     petDeeds: toNonNegativeNumber(source.petDeeds, defaultSave.petDeeds),
@@ -287,8 +300,9 @@ function normalizeSave(input: unknown): EarthitySave {
         bio: trashBio,
       },
     },
-    avatar: typeof merged.avatar === 'string' ? merged.avatar : defaultSave.avatar,
+    avatar,
     name: typeof merged.name === 'string' ? merged.name : defaultSave.name,
+    unlockedAvatars,
     selectedTitle: typeof merged.selectedTitle === 'string' ? merged.selectedTitle : defaultSave.selectedTitle,
     selectedTitleEmoji:
       typeof merged.selectedTitleEmoji === 'string' ? merged.selectedTitleEmoji : defaultSave.selectedTitleEmoji,
@@ -346,6 +360,7 @@ export const defaultSave: EarthitySave = {
   lang: 'en',
   onboarded: false,
   welcomeVideoSeen: false,
+  starterAvatarChosen: false,
   outdoorDeeds: 0,
   homeDeeds: 0,
   petDeeds: 0,
@@ -363,8 +378,10 @@ export const defaultSave: EarthitySave = {
     },
   },
 
-  avatar: 'lumi',
+  avatar: 'earthity',
   name: 'Earthling',
+
+  unlockedAvatars: [...STARTER_AVATAR_IDS],
 
   selectedTitle: '',
   selectedTitleEmoji: '',

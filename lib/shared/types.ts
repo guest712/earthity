@@ -142,6 +142,7 @@ export type EarthitySave = {
   lang: LanguageCode;
   onboarded: boolean;
   welcomeVideoSeen: boolean;
+  starterAvatarChosen: boolean;
 
   outdoorDeeds: number;
   homeDeeds: number;
@@ -162,6 +163,9 @@ export type EarthitySave = {
 
   avatar: string;
   name: string;
+
+  /** Avatar ids the player may equip (starters + shop purchases). */
+  unlockedAvatars: string[];
 
   selectedTitle: string;
   selectedTitleEmoji: string;
