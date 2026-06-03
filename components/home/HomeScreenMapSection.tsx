@@ -34,9 +34,6 @@ export type HomeScreenMapSectionProps = {
   onRecenter: () => void;
   resourceStrip: Omit<HomeResourceStripProps, 'style'>;
   mapRegionTickRef: RefObject<number>;
-  decorTreeCoordinates: { latitude: number; longitude: number }[];
-  mapDecorEnabled: boolean;
-  decorProjectEpoch: number;
   mapArObjects: ARObject[];
   /** Hide custom 2D avatar marker (used when 3D player is rendered through `MapARScene`). */
   hideUserMarker?: boolean;
@@ -71,9 +68,6 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
     onRecenter,
     resourceStrip,
     mapRegionTickRef,
-    decorTreeCoordinates,
-    mapDecorEnabled,
-    decorProjectEpoch,
     mapArObjects,
     hideUserMarker,
     onMapRegionChangeComplete,
@@ -170,17 +164,10 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
             </View>
           </View>
         ) : null}
-        {mapArObjects.length > 0 ||
-        (mapDecorEnabled && decorTreeCoordinates.length > 0) ? (
+        {mapArObjects.length > 0 ? (
           <MapARSceneGate
             mapRef={mapRef}
             objects={mapArObjects}
-            decorTrees={
-              mapDecorEnabled && decorTreeCoordinates.length > 0
-                ? decorTreeCoordinates
-                : undefined
-            }
-            decorProjectEpoch={decorProjectEpoch}
             mapMode={mapMode}
             regionTickRef={mapRegionTickRef}
           />

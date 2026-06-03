@@ -21,11 +21,10 @@ import {
 
 import { getDistance } from '../../lib/shared/game-utils';
 import Model from '../three/Model';
-import MapDecorTrees from './MapDecorTrees';
-import type { ARObject } from './mapAR.types';
+import type { ARObject, ARObjectPose, ModelSource } from './mapAR.types';
 import type { MapARSceneProps } from './mapARSceneProps';
 
-export type { ARObject, ARObjectPose } from './mapAR.types';
+export type { ARObject, ARObjectPose, ModelSource } from './mapAR.types';
 
 /**
  * R3F default ortho bounds are roughly [-1,1]; our scene uses ~1 GL unit ≈ 1 px (scale groups up to tens).
@@ -225,7 +224,7 @@ function ARNode({
   const lastSizeRef = useRef({ w: 0, h: 0 });
   const projErrLoggedRef = useRef(false);
 
-  const [bottomOffset, setBottomOffset] = useState(0);
+  const bottomOffsetRef = useRef(0);
 
   const scale = object.scale ?? 30;
   const headingOffsetDeg = object.headingOffsetDeg ?? 0;
@@ -234,19 +233,12 @@ function ARNode({
   const coordinate = object.coordinate;
   const modelSource = object.modelSource;
 
-  const playerArDebugLoggedRef = useRef(false);
-  useEffect(() => {
-    if (object.id !== 'player' || playerArDebugLoggedRef.current) return;
-    playerArDebugLoggedRef.current = true;
-    console.log('[AR DEBUG] player node rendered');
-  }, [object.id]);
-
   // If the same ARNode (same key/id) ever receives a different GLB, force a
   // fresh bbox measurement — otherwise the upright pose would keep using the
   // previous model's bottom offset and the new mesh would sink/float.
   useEffect(() => {
     measuredRef.current = false;
-    setBottomOffset(0);
+    bottomOffsetRef.current = 0;
     locomotionPrevGeoRef.current = null;
     walkBlendRef.current = 0;
     locomotionAnimRef.current = 'idle';
@@ -321,7 +313,7 @@ function ARNode({
       const sz = new Vector3();
       bbox.getSize(sz);
       if (sz.lengthSq() > 0) {
-        setBottomOffset(-bbox.min.y);
+        bottomOffsetRef.current = -bbox.min.y;
         measuredRef.current = true;
       }
     }
@@ -404,7 +396,7 @@ function ARNode({
     } else {
       a.rotation.set(0, -headingRad, 0);
       ps.rotation.set(0, 0, 0);
-      ps.position.set(0, bottomOffset, 0);
+      ps.position.set(0, bottomOffsetRef.current, 0);
     }
   });
 
@@ -436,8 +428,6 @@ function ARNode({
 export default function MapARScene({
   mapRef,
   objects,
-  decorTrees,
-  decorProjectEpoch,
   mapMode,
   regionTickRef,
   style,
@@ -456,8 +446,7 @@ export default function MapARScene({
     return () => sub.remove();
   }, []);
 
-  const decorCount = decorTrees?.length ?? 0;
-  const runCanvasLoop = appActive && (objects.length > 0 || decorCount > 0);
+  const runCanvasLoop = appActive && objects.length > 0;
 
   return (
     <View
@@ -504,15 +493,6 @@ export default function MapARScene({
         <hemisphereLight args={['#ffffff', '#445566', 0.8]} />
         <directionalLight position={[0, 0, 100]} intensity={2.0} />
         <directionalLight position={[50, 80, 60]} intensity={1.5} />
-        {decorCount > 0 ? (
-          <MapDecorTrees
-            coordinates={decorTrees!}
-            mapRef={mapRef}
-            mapMode={mapMode}
-            projectEpoch={decorProjectEpoch ?? 0}
-            size={size}
-          />
-        ) : null}
         {objects.map((obj) => (
           // Per-object Suspense: while one model loads, all the others stay
           // visible. A single shared boundary would hide the entire scene

@@ -27,7 +27,7 @@ import type { Creature, DailyQuestKind, LanguageCode, Quest, SpawnedCreature } f
 import { displayRewardMultiplier } from '../../features/cleanupSpots/cleanupReward';
 import { getSoftGreenBeltPolygon } from '../../lib/map/softGreenBelt';
 import CreatureMapMarker from '../map/CreatureMapMarker';
-import { getCleanupSpotMarkerStyle } from './cleanupSpotMarkerStyle';
+import CleanupSpotMapMarker from './CleanupSpotMapMarker';
 
 type TrashKind = 'plastic' | 'glass' | 'paper' | 'bio';
 
@@ -127,29 +127,11 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
       ) : null}
 
       {cleanupDraftCoordinate ? (
-        <Marker
-          coordinate={cleanupDraftCoordinate}
-          zIndex={15}
-          anchor={{ x: 0.5, y: 0.5 }}
-        >
-          <View
-            style={{
-              alignItems: 'center',
-              padding: 6,
-              borderRadius: 22,
-              backgroundColor: 'rgba(232, 160, 80, 0.45)',
-              borderWidth: 2,
-              borderColor: '#e8a050',
-            }}
-          >
-            <Text style={{ fontSize: 28 }}>🗑️</Text>
-          </View>
-        </Marker>
+        <CleanupSpotMapMarker coordinate={cleanupDraftCoordinate} draft zIndex={15} />
       ) : null}
 
       {cleanupSpots.map((spot) => {
         const selected = selectedCleanupSpotId === spot.id;
-        const markerStyle = getCleanupSpotMarkerStyle(spot, selected);
         const multLabel = displayRewardMultiplier(spot.rewardMultiplier);
         const epicTitle =
           spot.rewardTier === 'epic'
@@ -157,11 +139,14 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
             : undefined;
 
         return (
-          <Marker
+          <CleanupSpotMapMarker
             key={`cleanup-${spot.id}`}
             coordinate={{ latitude: spot.latitude, longitude: spot.longitude }}
+            spot={spot}
+            selected={selected}
             zIndex={spot.rewardTier === 'epic' ? 10 : selected ? 12 : 8}
             title={epicTitle}
+            epicLabel={epicTitle}
             onPress={(e) => {
               if (cleanupPlacementMode) {
                 e.stopPropagation?.();
@@ -169,34 +154,7 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
               }
               onCleanupSpotPress(spot);
             }}
-          >
-            <View style={{ alignItems: 'center', maxWidth: 140 }}>
-              <View
-                style={{
-                  alignItems: 'center',
-                  padding: 4,
-                  borderRadius: 20,
-                  ...markerStyle,
-                }}
-              >
-                <Text style={{ fontSize: 26 }}>🗑️</Text>
-              </View>
-              {spot.rewardTier === 'epic' ? (
-                <Text
-                  style={{
-                    marginTop: 2,
-                    fontSize: 9,
-                    fontWeight: '700',
-                    color: '#e8c97a',
-                    textAlign: 'center',
-                  }}
-                  numberOfLines={2}
-                >
-                  {epicTitle}
-                </Text>
-              ) : null}
-            </View>
-          </Marker>
+          />
         );
       })}
 

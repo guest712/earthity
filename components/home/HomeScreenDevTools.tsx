@@ -18,8 +18,6 @@ export type HomeScreenDevToolsProps = {
   onDevAddFeed3: () => void;
   onDevAddBio: () => void;
   onResetSave: () => Promise<void>;
-  mapDecorTreesEnabled?: boolean;
-  onToggleMapDecorTrees?: () => void;
   /** Player AR (3D-model on map). Drives both the WorldMap marker visibility and `MapARScene` player object. */
   playerArEnabled?: boolean;
   onTogglePlayerAr?: () => void;
@@ -45,8 +43,6 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
     onDevAddFeed3,
     onDevAddBio,
     onResetSave,
-    mapDecorTreesEnabled,
-    onToggleMapDecorTrees,
     playerArEnabled,
     onTogglePlayerAr,
   } = props;
@@ -72,16 +68,6 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
             >
               <Text style={styles.devPanelBtnText}>
                 включить 3д-модель: {playerArEnabled ? 'ON' : 'OFF'}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
-          {onToggleMapDecorTrees != null && mapDecorTreesEnabled != null ? (
-            <TouchableOpacity
-              style={[styles.devPanelBtn, mapDecorTreesEnabled && styles.devPanelBtnActive]}
-              onPress={onToggleMapDecorTrees}
-            >
-              <Text style={styles.devPanelBtnText}>
-                map decor trees: {mapDecorTreesEnabled ? 'ON' : 'OFF'}
               </Text>
             </TouchableOpacity>
           ) : null}
