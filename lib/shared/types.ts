@@ -141,6 +141,7 @@ export type EarthitySave = {
 
   lang: LanguageCode;
   onboarded: boolean;
+  welcomeVideoSeen: boolean;
 
   outdoorDeeds: number;
   homeDeeds: number;

@@ -9,6 +9,7 @@ export type SyncHomeBootstrapFromSaveOps = {
   setDeeds: Dispatch<SetStateAction<number>>;
   setCompleted: Dispatch<SetStateAction<number[]>>;
   setOnboarded: Dispatch<SetStateAction<boolean>>;
+  setWelcomeVideoSeen: Dispatch<SetStateAction<boolean>>;
   setOutdoorDeeds: Dispatch<SetStateAction<number>>;
   setHomeDeeds: Dispatch<SetStateAction<number>>;
   setPetDeeds: Dispatch<SetStateAction<number>>;
@@ -29,6 +30,7 @@ export function syncHomeBootstrapFromEarthitySave(
   ops.setDeeds(save.deeds);
   ops.setCompleted(save.completed);
   ops.setOnboarded(save.onboarded);
+  ops.setWelcomeVideoSeen(save.welcomeVideoSeen);
   ops.setOutdoorDeeds(save.outdoorDeeds);
   ops.setHomeDeeds(save.homeDeeds);
   ops.setPetDeeds(save.petDeeds);

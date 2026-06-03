@@ -13,6 +13,7 @@ import { Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
 import Onboarding from '@/app/(app)/(tabs)/onboarding';
+import WelcomeVideoScreen from '@/components/welcome/WelcomeVideoScreen';
 import { Redirect, useRouter } from 'expo-router';
 import HomeScreenDevTools from '../../../components/home/HomeScreenDevTools';
 import HomeScreenMapSection from '../../../components/home/HomeScreenMapSection';
@@ -44,7 +45,6 @@ import { useHomeQuestFlow } from '../../../lib/home/useHomeQuestFlow';
 import { useHomeMapLayerProps } from '../../../lib/home/useHomeMapLayerProps';
 import { useHomeCreatureCareActions } from '../../../lib/home/useHomeCreatureCareActions';
 import { syncHomeBootstrapFromEarthitySave } from '../../../lib/home/syncHomeBootstrapFromEarthitySave';
-import { useMapDecorTreeCoordinates } from '../../../lib/home/useMapDecorTreeCoordinates';
 import { useCleanupSpotsMap } from '../../../lib/home/useCleanupSpotsMap';
 import CleanupSpotSheet from '../../../components/home/CleanupSpotSheet';
 
@@ -90,6 +90,7 @@ function HomeScreenInner() {
   const [selected, setSelected] = useState<Quest | null>(null);
   const [category, setCategory] = useState<'all' | 'outdoor' | 'home'>('all');
   const [onboarded, setOnboarded] = useState(false);
+  const [welcomeVideoSeen, setWelcomeVideoSeen] = useState(false);
   const [streak, setStreak] = useState(0);
   const { location, isLocationFallback, heading } = useLocationState();
   const [lastOpenDate, setLastOpenDate] = useState('');
@@ -133,35 +134,22 @@ function HomeScreenInner() {
   const mapRef = useRef<RNMapView | null>(null);
   const mapRegionTickRef = useRef(0);
   const [mapRegionSnapshot, setMapRegionSnapshot] = useState<Region | null>(null);
-  const [mapRegionLayoutSeed, setMapRegionLayoutSeed] = useState(0);
-  const [mapDecorProjectEpoch, setMapDecorProjectEpoch] = useState(0);
-  const [mapDecorTreesDevEnabled, setMapDecorTreesDevEnabled] = useState(true);
   // 3D-модель игрока на карте. По умолчанию выключена: показывается обычный 2D-аватар.
   // Тумблер в DEV-панели → маркер прячется, поверх рендерится `MapARScene` с GLB.
   const [playerArEnabled, setPlayerArEnabled] = useState(false);
 
   const bumpMapProjection = useCallback(() => {
     mapRegionTickRef.current += 1;
-    setMapDecorProjectEpoch((e) => e + 1);
   }, []);
 
   const onMapRegionChangeComplete = useCallback((r: Region) => {
     setMapRegionSnapshot(r);
     mapRegionTickRef.current += 1;
-    setMapRegionLayoutSeed((s) => s + 1);
-    setMapDecorProjectEpoch((e) => e + 1);
   }, []);
 
   const onMapLayoutReady = useCallback(() => {
     bumpMapProjection();
   }, [bumpMapProjection]);
-
-  const decorTreeCoordinates = useMapDecorTreeCoordinates({
-    enabled: mapDecorTreesDevEnabled,
-    location,
-    region: mapRegionSnapshot,
-    regionLayoutSeed: mapRegionLayoutSeed,
-  });
 
   const { recenterOnUser } = useHomeMapCamera({
     mapRef,
@@ -201,6 +189,7 @@ function HomeScreenInner() {
       deeds,
       completed,
       onboarded,
+      welcomeVideoSeen,
       outdoorDeeds,
       homeDeeds,
       petDeeds,
@@ -224,6 +213,7 @@ function HomeScreenInner() {
       deeds,
       completed,
       onboarded,
+      welcomeVideoSeen,
       outdoorDeeds,
       homeDeeds,
       petDeeds,
@@ -253,6 +243,7 @@ function HomeScreenInner() {
       setDeeds,
       setCompleted,
       setOnboarded,
+      setWelcomeVideoSeen,
       setOutdoorDeeds,
       setHomeDeeds,
       setPetDeeds,
@@ -413,6 +404,10 @@ function HomeScreenInner() {
     return <HomeLanguagePicker onSelectLanguage={setAppLanguage} />;
   }
 
+  if (!onboarded && !welcomeVideoSeen) {
+    return <WelcomeVideoScreen onDone={() => setWelcomeVideoSeen(true)} />;
+  }
+
   if (!onboarded) {
     return <Onboarding onDone={() => setOnboarded(true)} />;
   }
@@ -464,6 +459,7 @@ function HomeScreenInner() {
             setDeeds,
             setCompleted,
             setOnboarded,
+            setWelcomeVideoSeen,
             setOutdoorDeeds,
             setHomeDeeds,
             setPetDeeds,
@@ -477,8 +473,6 @@ function HomeScreenInner() {
           setLastOpenDate(reset.lastOpenDate);
           alert('DEV: save reset');
         }}
-        mapDecorTreesEnabled={mapDecorTreesDevEnabled}
-        onToggleMapDecorTrees={() => setMapDecorTreesDevEnabled((v) => !v)}
         playerArEnabled={playerArEnabled}
         onTogglePlayerAr={() => setPlayerArEnabled((v) => !v)}
       />
@@ -546,11 +540,8 @@ function HomeScreenInner() {
             }}
             onRecenter={recenterOnUser}
             mapRegionTickRef={mapRegionTickRef}
-            decorTreeCoordinates={decorTreeCoordinates}
-            mapDecorEnabled={mapDecorTreesDevEnabled}
             mapArObjects={mapArObjects}
             hideUserMarker={playerArEnabled}
-            decorProjectEpoch={mapDecorProjectEpoch}
             onMapRegionChangeComplete={onMapRegionChangeComplete}
             onMapLayoutReady={onMapLayoutReady}
             onPressReportCleanup={cleanupSpotsMap.onPressReportTrash}

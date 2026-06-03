@@ -13,6 +13,7 @@ export type HomeScreenBootstrapSetters = {
   setDeeds: Dispatch<SetStateAction<number>>;
   setCompleted: Dispatch<SetStateAction<number[]>>;
   setOnboarded: Dispatch<SetStateAction<boolean>>;
+  setWelcomeVideoSeen: Dispatch<SetStateAction<boolean>>;
   setOutdoorDeeds: Dispatch<SetStateAction<number>>;
   setHomeDeeds: Dispatch<SetStateAction<number>>;
   setPetDeeds: Dispatch<SetStateAction<number>>;
@@ -52,6 +53,7 @@ export function useHomeScreenPersist({
     setDeeds,
     setCompleted,
     setOnboarded,
+    setWelcomeVideoSeen,
     setOutdoorDeeds,
     setHomeDeeds,
     setPetDeeds,
@@ -70,6 +72,7 @@ export function useHomeScreenPersist({
       setDeeds(save.deeds);
       setCompleted(save.completed);
       setOnboarded(save.onboarded);
+      setWelcomeVideoSeen(save.welcomeVideoSeen);
       setOutdoorDeeds(save.outdoorDeeds);
       setHomeDeeds(save.homeDeeds);
       setPetDeeds(save.petDeeds);
@@ -105,6 +108,7 @@ export function useHomeScreenPersist({
       setHomeDeeds,
       setLastOpenDate,
       setOnboarded,
+      setWelcomeVideoSeen,
       setOutdoorDeeds,
       setPetDeeds,
       setStreak,
