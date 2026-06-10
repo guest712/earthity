@@ -42,6 +42,8 @@ export function getSupabase(): SupabaseClient {
       // Query ?code= survives Android intents; #access_token hash often does not.
       flowType: 'pkce',
     },
+    // Pin @supabase/supabase-js@2.105.4: ≥2.106 dynamic-imports @opentelemetry/api → Hermes export fails.
+    // After bump, add: tracePropagation: { enabled: false }
   });
   return client;
 }

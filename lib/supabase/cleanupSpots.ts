@@ -472,9 +472,6 @@ export async function acknowledgeOwnerCleanupSpot(spotId: string): Promise<boole
   return (data?.length ?? 0) > 0;
 }
 
-/** @deprecated use submitCleanupProof */
-export const markCleanupSpotCleaned = submitCleanupProof;
-
 export async function deleteOwnCleanupSpot(spotId: string): Promise<boolean> {
   if (!isSupabaseConfigured()) return false;
 

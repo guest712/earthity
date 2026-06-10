@@ -1,10 +1,5 @@
 import type { Creature } from '../../lib/shared/types';
 
-// AR-модель волка (test_wolf*.glb) сейчас закреплена только за игроком на карте
-// (см. PLAYER_MAP_MODEL в app/(app)/(tabs)/index.tsx). Существа без поля `model`
-// и без `stages` падают на 2D-маркер из `image` — это ожидаемое поведение,
-// пока для каждого вида не будет своей поли-модели.
-
 export const CREATURES: Creature[] = [
   {
     id: 'flower1',
@@ -37,6 +32,12 @@ export const CREATURES: Creature[] = [
     cooldown: 7200000,
     requiredItem: 'feed',
     interactionDistance: 210,
+    model: require('../../assets/models/creatures/test_fox.glb'),
+    arScale: 22,
+    arHeadingOffsetDeg: 0,
+    arMapPose: 'auto',
+    arUseDreiClone: false,
+    arBasicMaterialColor: '#d9822b',
   },
   {
     id: 'animal2',

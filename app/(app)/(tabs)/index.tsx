@@ -1,3 +1,4 @@
+import '../../../lib/dev/suppressExglConsoleNoise';
 import '../../../lib/home/preloadHomeModels';
 
 import { resetSaveToDefaults, patchSave } from '../../../lib/storage/save.repository';
@@ -12,13 +13,13 @@ import type { CareDiaryEntry, Creature, LanguageCode, Quest, SpawnedCreature } f
 import { Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
-import Onboarding from '@/app/(app)/(tabs)/onboarding';
+import OnboardingSlides from '../../../components/onboarding/OnboardingSlides';
 import StarterAvatarPicker from '../../../components/onboarding/StarterAvatarPicker';
 import WelcomeVideoScreen from '@/components/welcome/WelcomeVideoScreen';
 import { Redirect, useRouter } from 'expo-router';
 import HomeScreenDevTools from '../../../components/home/HomeScreenDevTools';
 import HomeScreenMapSection from '../../../components/home/HomeScreenMapSection';
-import type { ARObject } from '../../../components/map/mapAR.types';
+import { useHomeMapArObjects } from '../../../lib/home/useHomeMapArObjects';
 import HomeScreenQuestPanel from '../../../components/home/HomeScreenQuestPanel';
 import HomeHeader from '../../../components/home/HomeHeader';
 import QuestDetailCard from '../../../components/home/QuestDetailCard';
@@ -53,17 +54,13 @@ import { useHomeCreatureCareActions } from '../../../lib/home/useHomeCreatureCar
 import { syncHomeBootstrapFromEarthitySave } from '../../../lib/home/syncHomeBootstrapFromEarthitySave';
 import { useCleanupSpotsMap } from '../../../lib/home/useCleanupSpotsMap';
 import CleanupSpotSheet from '../../../components/home/CleanupSpotSheet';
+import { CREATURES } from '../../../features/creatures/creature.constants';
 
 /**
  * Dev flag: keep false for normal app flow.
  * Toggle to true only when you want to boot directly into the 3D test route.
  */
 const USE_3D_TEST_SCREEN = false;
-
-// Используем оригинальную (до merge с walking.glb) модель волка — она единственная
-// гарантированно проигрывает встроенную idle-анимацию на устройстве. Merged-вариант
-// (assets/models/test_wolf.glb) после санитайза треков иногда не оживает на Android.
-const PLAYER_MAP_HEADING_OFFSET_DEG = 150;
 
 export default function HomeScreen() {
   if (USE_3D_TEST_SCREEN) {
@@ -141,24 +138,15 @@ function HomeScreenInner() {
   const mapRef = useRef<RNMapView | null>(null);
   const mapRegionTickRef = useRef(0);
   const [mapRegionSnapshot, setMapRegionSnapshot] = useState<Region | null>(null);
-  // 3D-модель игрока на карте. По умолчанию выключена: показывается обычный 2D-аватар.
-  // Тумблер в DEV-панели → маркер прячется, поверх рендерится `MapARScene` с GLB.
+  // 3D на карте (DEV). По умолчанию выключено: 2D-аватар + 2D-маркеры существ.
+  // Тумблер включает GLB overlay в режиме 3D (наклон); в 2D остаются PNG-маркеры.
   const [playerArEnabled, setPlayerArEnabled] = useState(false);
 
   const bumpMapProjection = useCallback(() => {
     mapRegionTickRef.current += 1;
   }, []);
 
-  const onMapRegionChangeComplete = useCallback((r: Region) => {
-    setMapRegionSnapshot(r);
-    mapRegionTickRef.current += 1;
-  }, []);
-
-  const onMapLayoutReady = useCallback(() => {
-    bumpMapProjection();
-  }, [bumpMapProjection]);
-
-  const { recenterOnUser } = useHomeMapCamera({
+  const { recenterOnUser, mapCameraHeadingRef, syncMapCameraHeading } = useHomeMapCamera({
     mapRef,
     location,
     heading,
@@ -166,6 +154,29 @@ function HomeScreenInner() {
     autoCompass2DEnabled,
     autoCompass3DEnabled,
   });
+
+  const onMapRegionChangeComplete = useCallback(
+    (r: Region) => {
+      setMapRegionSnapshot(r);
+      mapRegionTickRef.current += 1;
+      syncMapCameraHeading();
+    },
+    [syncMapCameraHeading]
+  );
+
+  const onMapLayoutReady = useCallback(() => {
+    bumpMapProjection();
+    syncMapCameraHeading();
+    setMapRegionSnapshot((prev) => {
+      if (prev || !location) return prev;
+      return {
+        latitude: location.latitude,
+        longitude: location.longitude,
+        latitudeDelta: 0.02,
+        longitudeDelta: 0.02,
+      };
+    });
+  }, [bumpMapProjection, location, syncMapCameraHeading]);
 
   const {
     activeSpawns,
@@ -328,6 +339,20 @@ function HomeScreenInner() {
     onGrantCleanupReward,
   });
 
+  const mapArObjects = useHomeMapArObjects({
+    mapMode,
+    location,
+    heading,
+    playerArEnabled,
+    activeSpawns,
+    careDiary,
+  });
+
+  const arCreatureSpawnIds = useMemo(
+    () => mapArObjects.filter((o) => o.id !== 'player').map((o) => o.id),
+    [mapArObjects]
+  );
+
   const homeMapLayerProps = useHomeMapLayerProps({
     t: mapBridgeT,
     lang: mapBridgeLang,
@@ -359,23 +384,6 @@ function HomeScreenInner() {
     cleanupPlacementMode: cleanupSpotsMap.cleanupPlacementMode,
     cleanupDraftCoordinate: cleanupSpotsMap.cleanupDraftCoordinate,
   });
-
-  const mapArObjects = useMemo<ARObject[]>(() => {
-    if (!__DEV__ || !playerArEnabled || !location) return [];
-    const playerMapModel = require('../../../assets/models/test_wolf1.glb');
-    return [
-      {
-        id: 'player',
-        coordinate: { latitude: location.latitude, longitude: location.longitude },
-        modelSource: playerMapModel,
-        scale: 30,
-        heading: heading ?? undefined,
-        headingOffsetDeg: PLAYER_MAP_HEADING_OFFSET_DEG,
-        locomotion: true,
-        fallbackProjectionCenter: true,
-      },
-    ];
-  }, [playerArEnabled, location, heading]);
 
   const { onPressCreatureAction, onCloseCreaturePopup } = useHomeCreatureCareActions({
     selectedCreature,
@@ -410,6 +418,49 @@ function HomeScreenInner() {
     setSelectedSpawn,
   });
 
+  const handleDevSpawnFox = useCallback(() => {
+    if (!location) {
+      alert('DEV: no location yet');
+      return;
+    }
+
+    const fox = CREATURES.find((creature) => creature.id === 'animal1');
+    if (!fox) {
+      alert('DEV: fox creature not found');
+      return;
+    }
+
+    const now = Date.now();
+    const spawn: SpawnedCreature = {
+      spawnId: `animal1_dev_fox_${now}`,
+      creatureId: 'animal1',
+      latitude: location.latitude + 0.00025,
+      longitude: location.longitude + 0.00025,
+      spawnedAt: now,
+      expiresAt: now + 30 * 60 * 1000,
+    };
+
+    setActiveSpawns((prev) => [
+      spawn,
+      ...prev.filter((item) => item.spawnId !== spawn.spawnId && item.creatureId !== 'animal1'),
+    ]);
+    setSelectedCreature(fox);
+    setSelectedSpawn(spawn);
+    setCareDiary((prev) =>
+      prev.some((entry) => entry.creatureId === 'animal1')
+        ? prev
+        : [
+            ...prev,
+            {
+              creatureId: 'animal1',
+              firstSeenAt: now,
+              lastSeenAt: now,
+              interactions: 0,
+            },
+          ]
+    );
+  }, [location, setActiveSpawns]);
+
   const handleStarterAvatarConfirm = useCallback((avatarId: StarterAvatarId) => {
     setAvatar(avatarId);
     setStarterAvatarChosen(true);
@@ -418,12 +469,26 @@ function HomeScreenInner() {
     });
   }, []);
 
+  const handleWelcomeVideoDone = useCallback(() => {
+    setWelcomeVideoSeen(true);
+    void patchSave({ welcomeVideoSeen: true }).catch((e) => {
+      console.warn('Welcome video save error', e);
+    });
+  }, []);
+
+  const handleOnboardingDone = useCallback(() => {
+    setOnboarded(true);
+    void patchSave({ onboarded: true }).catch((e) => {
+      console.warn('Onboarding save error', e);
+    });
+  }, [setOnboarded]);
+
   if (!lang) {
     return <HomeLanguagePicker onSelectLanguage={setAppLanguage} />;
   }
 
   if (!onboarded && !welcomeVideoSeen) {
-    return <WelcomeVideoScreen onDone={() => setWelcomeVideoSeen(true)} />;
+    return <WelcomeVideoScreen onDone={handleWelcomeVideoDone} />;
   }
 
   if (!onboarded && !starterAvatarChosen) {
@@ -431,7 +496,7 @@ function HomeScreenInner() {
   }
 
   if (!onboarded) {
-    return <Onboarding onDone={() => setOnboarded(true)} />;
+    return <OnboardingSlides onDone={handleOnboardingDone} />;
   }
 
   const t = LANGS[lang];
@@ -469,6 +534,7 @@ function HomeScreenInner() {
         autoCompass3DEnabled={autoCompass3DEnabled}
         onToggleAutoCompass3D={() => setAutoCompass3DEnabled((v) => !v)}
         onOpenThreeTest={() => router.push('/three-test')}
+        onDevSpawnFox={handleDevSpawnFox}
         onDevAddWater3={() => addWaterInv(3)}
         onDevAddFeed10={() => addFeedInv(10)}
         onDevAddAllTrash10={() => {
@@ -587,8 +653,12 @@ function HomeScreenInner() {
             }}
             onRecenter={recenterOnUser}
             mapRegionTickRef={mapRegionTickRef}
+            mapRegion={mapRegionSnapshot}
             mapArObjects={mapArObjects}
-            hideUserMarker={playerArEnabled}
+            arCreatureSpawnIds={arCreatureSpawnIds}
+            mapCameraHeadingRef={mapCameraHeadingRef}
+            hideUserMarker={playerArEnabled && mapMode === '3D_Tilt'}
+            onMapRegionChange={bumpMapProjection}
             onMapRegionChangeComplete={onMapRegionChangeComplete}
             onMapLayoutReady={onMapLayoutReady}
             onPressReportCleanup={cleanupSpotsMap.onPressReportTrash}

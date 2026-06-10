@@ -67,6 +67,7 @@ frankintsugi*.ini
 
 # Локальные заметки и черновики (не для GitHub)
 .E_plans_tasks/
+.cursor/plans/
 
 #Ini
 Instruction.ini

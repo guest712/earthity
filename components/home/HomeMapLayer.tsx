@@ -25,6 +25,7 @@ import type { CleanupSpot, MapLatLng } from '../../features/cleanupSpots/cleanup
 import type { Creature, DailyQuestKind, LanguageCode, Quest, SpawnedCreature } from '../../lib/shared/types';
 
 import { displayRewardMultiplier } from '../../features/cleanupSpots/cleanupReward';
+import { MAP_3D_OVERLAY_ENABLED } from '../../lib/dev/map3dRuntime';
 import { getSoftGreenBeltPolygon } from '../../lib/map/softGreenBelt';
 import CreatureMapMarker from '../map/CreatureMapMarker';
 import CleanupSpotMapMarker from './CleanupSpotMapMarker';
@@ -59,6 +60,8 @@ export type HomeMapLayerProps = {
   onCleanupSpotPress: (spot: CleanupSpot) => void;
   cleanupPlacementMode: boolean;
   cleanupDraftCoordinate: MapLatLng | null;
+  /** Spawn ids with GLB in `MapARScene` (3D tilt only) — hide 2D sprite, keep tap hitbox. */
+  arCreatureSpawnIds?: readonly string[];
 };
 
 const DEFAULT_LAT = 52.52;
@@ -96,6 +99,7 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
     onCleanupSpotPress,
     cleanupPlacementMode,
     cleanupDraftCoordinate,
+    arCreatureSpawnIds = [],
   } = props;
 
   const lat0 = location?.latitude ?? DEFAULT_LAT;
@@ -183,6 +187,9 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
 
         const isClose = devBypassDistance || dist <= interactRadiusM;
 
+        const useArMarker =
+          MAP_3D_OVERLAY_ENABLED && arCreatureSpawnIds.includes(spawn.spawnId);
+
         return (
           <React.Fragment key={spawn.spawnId}>
             {selectedSpawn?.spawnId === spawn.spawnId && (
@@ -206,6 +213,7 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
                 longitude: spawn.longitude,
               }}
               image={creature.image}
+              hitboxOnly={useArMarker}
               onPress={() => onCreatureSpawnPress(creature, spawn)}
             />
           </React.Fragment>

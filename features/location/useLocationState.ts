@@ -6,7 +6,7 @@ type UserLocation = {
   longitude: number;
 } | null;
 
-const HEADING_CHANGE_THRESHOLD = 5;
+const HEADING_CHANGE_THRESHOLD = 2;
 
 export function useLocationState() {
   const [location, setLocation] = useState<UserLocation>(null);

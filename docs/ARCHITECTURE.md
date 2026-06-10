@@ -11,7 +11,7 @@
 | Клиент | React Native 19, Expo ~54, Expo Router 6 |
 | Язык | TypeScript |
 | Карта | `react-native-maps`, `expo-location` |
-| 3D | `expo-three`, `@react-three/fiber`, `@react-three/drei` |
+| 3D | `expo-gl`, `@react-three/fiber`, `@react-three/drei` (dev-only на карте — см. ниже) |
 | Локальное хранилище | `@react-native-async-storage/async-storage` |
 | Бэкенд | Supabase (Auth + Postgres + RLS) |
 | Сессия | Supabase client с AsyncStorage (`lib/supabase/client.ts`) |
@@ -166,7 +166,7 @@ sequenceDiagram
 | `useHomeCreatureCareActions` | уход за существом |
 | `useDailyWalkTracking` | метры для daily |
 
-Карта: `components/home/HomeScreenMapSection.tsx` → `HomeMapLayer` → `WorldMap` + `MapARScene`.
+Карта: `components/home/HomeScreenMapSection.tsx` → `HomeMapLayer` → `WorldMap` + `MapARSceneGate` (3D только в `__DEV__`).
 
 ---
 
@@ -183,17 +183,20 @@ sequenceDiagram
 
 - Anon key в клиенте — норма для Expo; **обязателен RLS** на всех таблицах.
 - Награда за cleanup считается на **клиенте** — риск читов до Edge Function (бэклог P4).
-- Нет фото-доказательства уборки в MVP — см. фаза 2 roadmap.
+- Фото при создании/подтверждении метки — фаза 2 (Storage + модерация), см. `SUPABASE.md`.
 
 ---
 
 ## Известный техдолг
 
 - ~~REST-auth `lib/api/*`, `tokenStorage.ts`~~ — удалено
+- ~~`MapARScene.empty.tsx`, `lib/flags/releaseBundle3d.ts`~~ — удалено (Gate возвращает `null` в release)
 - `stats` и `achievements` — скрыты из таббара, дубли с профилем
 - ESLint warnings на R3F-компонентах (не блокирует)
 - Центр города — константа Berlin
 - Confirm deep link polish — отложено (см. бэклог)
+- `index.tsx` — оркестратор home (~650 LOC); новую логику выносить в `lib/home/`
+- Онбординг: `components/onboarding/OnboardingSlides.tsx`; интерактивный туториал — отдельный эпик
 
 ---
 

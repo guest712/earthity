@@ -94,6 +94,16 @@ export type Creature = {
   arScale?: number;
   /** Compensation for non-standard "forward" axis in the source GLB. */
   arHeadingOffsetDeg?: number;
+  /** Radians added to flat map pose (after default +90° X). Tune per GLB export axis. */
+  arFlatPoseAdjust?: { x?: number; y?: number; z?: number };
+  /** Radians added to upright 3D-tilt pose (after map lean). Per-GLB export axis. */
+  arUprightPoseAdjust?: { x?: number; y?: number; z?: number };
+  /** Map overlay pose; `'auto'` = upright in 3D tilt, flat only if overlay runs in 2D. Default `'auto'`. */
+  arMapPose?: 'flat' | 'upright' | 'auto';
+  /** Map overlay render path for skinned GLB. Default drei `<Clone>`. */
+  arUseDreiClone?: boolean;
+  /** Temporary RN map material when GLB PBR fails to draw. */
+  arBasicMaterialColor?: string;
   /** Max distance in meters to interact (water/feed); defaults to global resource radius. */
   interactionDistance?: number;
   requiredItem?: InventoryItemId;

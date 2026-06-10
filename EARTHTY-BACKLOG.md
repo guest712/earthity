@@ -15,14 +15,13 @@
 
 См. `ROADMAP.md`. Пилот (фаза 1) **на паузе** — ждём расширения тестеров.
 
-**Приоритет спринта:**
+**Приоритет спринта (3D отложен — сначала data/UI на 2D):**
 
-1. [ ] Подключить `resolveCreatureARAppearance` к маркерам существ → `MapARScene` (сейчас 3D только у игрока)
-2. [ ] Задать `stages[]` хотя бы для одного вида (MVP: один GLB + разный `arScale` на стадию)
-3. [ ] Рост по `careDiary.interactions` (уже пишется в `useHomeCreatureCareActions` / `registerCreatureCared`)
-4. [ ] UI: индикатор стадии в `CreaturePopup` и/или вкладке `diary`
-5. [ ] Preload стадий в `preloadHomeModels.ts`
-6. [ ] Проверка на **native dev build** (`npx expo run:android`), сейв + облако dev
+1. [ ] `stages[]` + индикатор стадии для одного вида (2D badge, popup, diary)
+2. [ ] Рост по `careDiary.interactions` (данные уже пишутся)
+3. [ ] Preload / MapAR — **после** появления GLB
+4. [ ] Подключить `resolveCreatureARAppearance` → `MapARScene` — **после GLB**
+5. [ ] Проверка на **native dev build**, сейв + облако dev
 
 **Задел в коде:** `lib/shared/types.ts` (`ARModelStage`, `stages`), `lib/shared/game-engine.ts` (`resolveCreatureARAppearance`), `MapARScene`, `careDiary` в `EarthitySave`.
 
@@ -214,6 +213,7 @@
 | ~~`lib/api/*`, `tokenStorage.ts`~~ | **Удалено** |
 | ~~`hello-wave`, `external-link`, `collapsible`, `parallax-scroll-view`, `themed-*`~~ | **Удалено** (шаблон Expo, не использовались) |
 | ~~`PlayerModelPreviewPanel.tsx`~~ | **Удалено**; 3D-тест через `three-test` |
+| ~~`MapARScene.empty.tsx`, `lib/flags/releaseBundle3d.ts`~~ | **Удалено** — Gate возвращает `null` в release |
 | `scripts/merge-wolf-anims.mjs` | Одноразовый пайплайн GLB — оставить в `scripts/` |
 | `.E_plans_tasks/` | Локальные заметки — в `.gitignore`, не на GitHub |
 

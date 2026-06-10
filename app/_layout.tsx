@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react';
 import { LogBox } from 'react-native';
 import 'react-native-reanimated';
 
+import '@/lib/dev/suppressExglConsoleNoise';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AuthProvider, useAuth } from '@/lib/auth/AuthContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';

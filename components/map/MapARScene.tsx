@@ -9,17 +9,22 @@ import {
   type AppStateStatus,
 } from 'react-native';
 import type MapView from 'react-native-maps';
+import type { Region } from 'react-native-maps';
 import {
-  Box3,
   DoubleSide,
   OrthographicCamera,
-  Vector3,
   type Group,
   type Mesh,
   type MeshBasicMaterial,
 } from 'three';
 
 import { getDistance } from '../../lib/shared/game-utils';
+import {
+  mapFlatPoseRotationX,
+  mapTiltGroundSquashY,
+  mapTiltUprightPoseRotationX,
+} from '../../lib/map/mapTiltConstants';
+import { overlayWorldYawRad } from '../../lib/map/mapOverlayHeading';
 import Model from '../three/Model';
 import type { ARObject, ARObjectPose, ModelSource } from './mapAR.types';
 import type { MapARSceneProps } from './mapARSceneProps';
@@ -76,14 +81,14 @@ const DEBUG_PLAYER_AR_MODEL = false;
  *    This makes "screen up" equal to "+Y world" (ortho camera looks down -Z).
  *
  * Posing:
- *  - "flat":    +90° around X — model lies in screen plane, top-down silhouette.
+ *  - "flat":    +90° around X — top-down in 2D; in 3D tilt, plane follows map pitch (~60°).
  *               Compass rotates around Z (in-screen-plane rotation).
  *  - "upright": stand the model on its feet. Compass rotates around Y (world up).
  *  - "auto":    use 'flat' for mapMode='2D', 'upright' for '3D_Tilt'.
  *
  * Ground anchoring:
- *  - For 'upright' pose we lift the model so its bbox.min.y sits at y=0 of the
- *    pose group → the model's feet land exactly on the geo-anchor point.
+ *  - For 'upright' pose, scale group lifts the mesh so bbox.min.y sits at y=0 of the
+ *    pose group (feet at anchor); pose group then leans by map pitch around that pivot.
  */
 
 /**
@@ -113,9 +118,8 @@ function PulseRing({
 
   const inRange = proximity >= 1;
 
-  // In 3D-tilt / upright mode, squish the ring on Y to mimic a disc lying on
-  // a ~45° tilted ground plane (approximate; we don't have the exact tilt).
-  const groundScaleY = pose === 'upright' ? 0.28 : 1;
+  // In 3D-tilt mode, squish the ring on Y to mimic a disc on the tilted ground plane.
+  const groundScaleY = pose === 'upright' ? mapTiltGroundSquashY() : 1;
 
   useFrame((_, delta) => {
     const speed = inRange ? 1.5 : 2.8;
@@ -171,6 +175,24 @@ function resolvePose(pose: ARObjectPose | undefined, mapMode: '2D' | '3D_Tilt' |
   return mapMode === '3D_Tilt' ? 'upright' : 'flat';
 }
 
+/** 2D map: lat/lng → overlay px (origin top-left), then MapARScene world units. */
+function projectLatLngToOverlay(
+  lat: number,
+  lng: number,
+  region: Region,
+  width: number,
+  height: number
+): { x: number; y: number } {
+  const west = region.longitude - region.longitudeDelta / 2;
+  const north = region.latitude + region.latitudeDelta / 2;
+  const px = ((lng - west) / region.longitudeDelta) * width;
+  const py = ((north - lat) / region.latitudeDelta) * height;
+  return {
+    x: px - width / 2,
+    y: -(py - height / 2),
+  };
+}
+
 /**
  * Renders a single AR object: anchor → pose → scale → <Model />.
  *
@@ -188,18 +210,24 @@ function ARNode({
   object,
   mapRef,
   mapMode,
+  mapRegion,
   regionTickRef,
+  mapCameraHeadingRef,
   size,
 }: {
   object: ARObject;
   mapRef: React.RefObject<MapView | null>;
   mapMode: '2D' | '3D_Tilt' | undefined;
+  mapRegion?: Region | null;
   regionTickRef?: React.RefObject<number>;
+  mapCameraHeadingRef?: React.RefObject<number>;
   size: { w: number; h: number };
 }) {
   const anchorRef = useRef<Group>(null);
   const poseRef = useRef<Group>(null);
   const scaleRef = useRef<Group>(null);
+  const yawPivotRef = useRef<Group>(null);
+  const modelOffsetRef = useRef<Group>(null);
   // posRef stays null until the first successful native projection. Until
   // then we keep the model hidden so it never flashes at screen-center (which
   // visually looks like the model is "stuck" to whatever marker is there).
@@ -224,12 +252,20 @@ function ARNode({
   const lastSizeRef = useRef({ w: 0, h: 0 });
   const projErrLoggedRef = useRef(false);
 
-  const bottomOffsetRef = useRef(0);
+  // Raw (unscaled) model metrics measured in neutral pose; multiplied by the
+  // effective scale when applied (supports `fitPx` auto-fit).
+  const rawBottomRef = useRef(0);
+  const rawCenterRef = useRef({ x: 0, y: 0, z: 0 });
+  const rawMaxDimRef = useRef(0);
+  const lastBboxSizeSqRef = useRef(0);
+  /** Keep last good screen pos if native projection hiccups (pan / GLB still loading). */
+  const lastKnownPosRef = useRef<{ x: number; y: number } | null>(null);
 
   const scale = object.scale ?? 30;
   const headingOffsetDeg = object.headingOffsetDeg ?? 0;
+  const modelYawDeg = object.modelYawDeg ?? 0;
   const pose = resolvePose(object.pose, mapMode);
-  const heading = object.heading ?? 0;
+  const deviceHeading = object.heading;
   const coordinate = object.coordinate;
   const modelSource = object.modelSource;
 
@@ -238,12 +274,16 @@ function ARNode({
   // previous model's bottom offset and the new mesh would sink/float.
   useEffect(() => {
     measuredRef.current = false;
-    bottomOffsetRef.current = 0;
+    rawBottomRef.current = 0;
+    rawCenterRef.current = { x: 0, y: 0, z: 0 };
+    rawMaxDimRef.current = 0;
     locomotionPrevGeoRef.current = null;
     walkBlendRef.current = 0;
     locomotionAnimRef.current = 'idle';
     lastWalkSignalAtRef.current = null;
     posRef.current = null;
+    lastKnownPosRef.current = null;
+    lastBboxSizeSqRef.current = 0;
     lastCoordRef.current = null;
     lastTickRef.current = -1;
   }, [modelSource]);
@@ -308,15 +348,18 @@ function ARNode({
       lastWalkSignalAtRef.current = null;
     }
 
-    if (!measuredRef.current && scaleRef.current) {
-      const bbox = new Box3().setFromObject(scaleRef.current);
-      const sz = new Vector3();
-      bbox.getSize(sz);
-      if (sz.lengthSq() > 0) {
-        bottomOffsetRef.current = -bbox.min.y;
-        measuredRef.current = true;
-      }
-    }
+    const a = anchorRef.current;
+    const ps = poseRef.current;
+    const sc = scaleRef.current;
+    const yp = yawPivotRef.current;
+    const mo = modelOffsetRef.current;
+    if (!a || !ps || !sc || !yp || !mo) return;
+
+    const effScale =
+      object.fitPx != null && rawMaxDimRef.current > 1e-6
+        ? object.fitPx / rawMaxDimRef.current
+        : scale;
+    sc.scale.set(effScale, effScale, effScale);
 
     // ─── decide whether to refresh screen position via native projection ──
     const currentTick = regionTickRef?.current ?? 0;
@@ -327,7 +370,10 @@ function ARNode({
     const sizeChanged =
       lastSizeRef.current.w !== size.w || lastSizeRef.current.h !== size.h;
     const needsRefresh =
-      currentTick !== lastTickRef.current || coordChanged || sizeChanged;
+      posRef.current == null ||
+      currentTick !== lastTickRef.current ||
+      coordChanged ||
+      sizeChanged;
 
     if (
       needsRefresh &&
@@ -348,10 +394,12 @@ function ARNode({
         .pointForCoordinate(requestedCoord)
         .then((p: { x: number; y: number }) => {
           projErrLoggedRef.current = false;
-          posRef.current = {
+          const next = {
             x: p.x - requestedSize.w / 2,
             y: -(p.y - requestedSize.h / 2),
           };
+          posRef.current = next;
+          lastKnownPosRef.current = next;
           lastTickRef.current = requestedTick;
           lastCoordRef.current = {
             lat: requestedCoord.latitude,
@@ -360,6 +408,23 @@ function ARNode({
           lastSizeRef.current = requestedSize;
         })
         .catch((err: unknown) => {
+          if (mapRegion && size.w > 0 && size.h > 0) {
+            const fb = projectLatLngToOverlay(
+              requestedCoord.latitude,
+              requestedCoord.longitude,
+              mapRegion,
+              requestedSize.w,
+              requestedSize.h
+            );
+            posRef.current = fb;
+            lastKnownPosRef.current = fb;
+            lastTickRef.current = requestedTick;
+            lastCoordRef.current = {
+              lat: requestedCoord.latitude,
+              lng: requestedCoord.longitude,
+            };
+            lastSizeRef.current = requestedSize;
+          }
           if (__DEV__ && !projErrLoggedRef.current) {
             projErrLoggedRef.current = true;
             console.warn('[MapARScene] pointForCoordinate failed:', err);
@@ -370,34 +435,88 @@ function ARNode({
         });
     }
 
-    const a = anchorRef.current;
-    const ps = poseRef.current;
-    const sc = scaleRef.current;
-    if (!a || !ps || !sc) return;
-
-    // Keep the model hidden until we have a real projected position. This
-    // prevents a single-frame flash at overlay-center on first mount or
-    // during 3D-tilt camera transitions before the first native projection
-    // resolves — otherwise it visually looks like the player is glued to
-    // whatever marker happens to sit near screen-center.
-    if (posRef.current == null) {
+    let screenPos = posRef.current ?? lastKnownPosRef.current;
+    if (
+      screenPos == null &&
+      mapRegion &&
+      mapMode !== '3D_Tilt' &&
+      size.w > 0 &&
+      size.h > 0
+    ) {
+      screenPos = projectLatLngToOverlay(
+        coordinate.latitude,
+        coordinate.longitude,
+        mapRegion,
+        size.w,
+        size.h
+      );
+    }
+    if (
+      screenPos == null &&
+      object.fallbackProjectionCenter &&
+      size.w > 0 &&
+      size.h > 0
+    ) {
+      screenPos = { x: 0, y: 0 };
+    }
+    if (screenPos == null) {
       sc.visible = false;
       return;
     }
-    sc.visible = true;
+    lastKnownPosRef.current = screenPos;
+    a.position.set(screenPos.x, screenPos.y, 0);
 
-    a.position.set(posRef.current.x, posRef.current.y, 0);
-
-    const headingRad = ((heading + headingOffsetDeg) * Math.PI) / 180;
+    const mapBearingDeg = mapCameraHeadingRef?.current ?? 0;
+    const anchorYawRad = object.followCompass
+      ? overlayWorldYawRad(
+          deviceHeading ?? mapBearingDeg,
+          mapBearingDeg,
+          headingOffsetDeg
+        )
+      : overlayWorldYawRad(modelYawDeg, mapBearingDeg, headingOffsetDeg);
+    const flatAdj = object.flatPoseAdjust;
+    const uprightAdj = object.uprightPoseAdjust;
+    const onTiltedMap = mapMode === '3D_Tilt';
     if (pose === 'flat') {
-      a.rotation.set(0, 0, -headingRad);
-      ps.rotation.set(Math.PI / 2, 0, 0);
+      a.rotation.set(0, 0, -anchorYawRad);
+      ps.rotation.set(
+        mapFlatPoseRotationX(flatAdj?.x ?? 0, onTiltedMap),
+        flatAdj?.y ?? 0,
+        flatAdj?.z ?? 0
+      );
+      ps.scale.set(1, onTiltedMap ? mapTiltGroundSquashY() : 1, 1);
       ps.position.set(0, 0, 0);
+      sc.position.set(
+        -rawCenterRef.current.x * effScale,
+        -rawCenterRef.current.y * effScale,
+        -rawCenterRef.current.z * effScale
+      );
+      yp.position.set(0, 0, 0);
+      yp.rotation.set(0, 0, 0);
+      mo.rotation.set(0, 0, 0);
+      mo.position.set(0, 0, 0);
     } else {
-      a.rotation.set(0, -headingRad, 0);
-      ps.rotation.set(0, 0, 0);
-      ps.position.set(0, bottomOffsetRef.current, 0);
+      const footLift = rawBottomRef.current * effScale;
+      sc.position.set(
+        -rawCenterRef.current.x * effScale,
+        footLift,
+        -rawCenterRef.current.z * effScale
+      );
+      a.rotation.set(0, -anchorYawRad, 0);
+      ps.rotation.set(onTiltedMap ? mapTiltUprightPoseRotationX() : 0, 0, 0);
+      ps.scale.set(1, 1, 1);
+      ps.position.set(0, 0, 0);
+      yp.position.set(0, 0, 0);
+      yp.rotation.set(0, 0, 0);
+      mo.rotation.set(
+        uprightAdj?.x ?? 0,
+        uprightAdj?.y ?? 0,
+        uprightAdj?.z ?? 0
+      );
+      mo.position.set(0, 0, 0);
     }
+
+    sc.visible = measuredRef.current || rawMaxDimRef.current > 1e-6;
   });
 
   return (
@@ -406,19 +525,33 @@ function ARNode({
         <PulseRing proximity={object.nearestSpawnProximity ?? 0} pose={pose} />
       )}
       <group ref={poseRef}>
-        <group ref={scaleRef} scale={scale}>
-          <Model
-            source={object.modelSource}
-            useDreiClone
-            debugPlayerGltf={DEBUG_PLAYER_AR_MODEL}
-            {...(object.locomotion
-              ? {
-                  skinAnimationRef: locomotionAnimRef,
-                  skinClipHints: object.locomotionClipHints,
-                  skinLocomotionHardSwitch: object.locomotionHardSwitch,
-                }
-              : {})}
-          />
+        <group ref={scaleRef}>
+          <group ref={yawPivotRef}>
+            <group ref={modelOffsetRef}>
+              <Suspense fallback={null}>
+                <Model
+                  source={object.modelSource}
+                  useDreiClone={object.useDreiClone ?? true}
+                  debugPlayerGltf={DEBUG_PLAYER_AR_MODEL}
+                  basicMaterialColor={object.basicMaterialColor}
+                  onModelMetrics={(metrics) => {
+                    rawBottomRef.current = metrics.bottom;
+                    rawCenterRef.current = metrics.center;
+                    rawMaxDimRef.current = metrics.maxDim;
+                    lastBboxSizeSqRef.current = metrics.sizeSq;
+                    measuredRef.current = true;
+                  }}
+                  {...(object.locomotion
+                    ? {
+                        skinAnimationRef: locomotionAnimRef,
+                        skinClipHints: object.locomotionClipHints,
+                        skinLocomotionHardSwitch: object.locomotionHardSwitch,
+                      }
+                    : {})}
+                />
+              </Suspense>
+            </group>
+          </group>
         </group>
       </group>
     </group>
@@ -429,7 +562,9 @@ export default function MapARScene({
   mapRef,
   objects,
   mapMode,
+  mapRegion,
   regionTickRef,
+  mapCameraHeadingRef,
   style,
 }: MapARSceneProps) {
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
@@ -446,13 +581,13 @@ export default function MapARScene({
     return () => sub.remove();
   }, []);
 
-  const runCanvasLoop = appActive && objects.length > 0;
+  const runCanvasLoop =
+    appActive && objects.length > 0;
 
   return (
     <View
       pointerEvents="none"
       collapsable={false}
-      renderToHardwareTextureAndroid={Platform.OS === 'android'}
       style={[
         StyleSheet.absoluteFill,
         style,
@@ -464,14 +599,24 @@ export default function MapARScene({
       onLayout={(e) => {
         const layout = e.nativeEvent?.layout;
         if (layout == null) return;
-        setSize((prev) => ({
-          w: Math.max(1, layout.width > 0 ? layout.width : prev.w),
-          h: Math.max(1, layout.height > 0 ? layout.height : prev.h),
-        }));
+        setSize((prev) => {
+          const next = {
+            w: Math.round(Math.max(1, layout.width > 0 ? layout.width : prev.w)),
+            h: Math.round(Math.max(1, layout.height > 0 ? layout.height : prev.h)),
+          };
+          return next.w === prev.w && next.h === prev.h ? prev : next;
+        });
       }}
     >
       <Canvas
-        style={{ flex: 1, backgroundColor: 'transparent' }}
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 0,
+          backgroundColor: 'transparent',
+        }}
         frameloop={runCanvasLoop ? 'always' : 'never'}
         gl={{
           alpha: true,
@@ -494,18 +639,16 @@ export default function MapARScene({
         <directionalLight position={[0, 0, 100]} intensity={2.0} />
         <directionalLight position={[50, 80, 60]} intensity={1.5} />
         {objects.map((obj) => (
-          // Per-object Suspense: while one model loads, all the others stay
-          // visible. A single shared boundary would hide the entire scene
-          // every time a new GLB enters the cache.
-          <Suspense key={obj.id} fallback={null}>
-            <ARNode
-              object={obj}
-              mapRef={mapRef}
-              mapMode={mapMode}
-              regionTickRef={regionTickRef}
-              size={size}
-            />
-          </Suspense>
+          <ARNode
+            key={obj.id}
+            object={obj}
+            mapRef={mapRef}
+            mapMode={mapMode}
+            mapRegion={mapRegion}
+            regionTickRef={regionTickRef}
+            mapCameraHeadingRef={mapCameraHeadingRef}
+            size={size}
+          />
         ))}
       </Canvas>
     </View>

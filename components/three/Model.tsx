@@ -10,6 +10,7 @@ import {
   Box3,
   LoopRepeat,
   Mesh,
+  MeshBasicMaterial,
   SkinnedMesh,
   Vector3,
   type AnimationAction,
@@ -160,6 +161,15 @@ type Props = ThreeElements['group'] & {
   skinLocomotionHardSwitch?: boolean;
   /** Temporary AR debug: log GLTF scene / anims / bbox. */
   debugPlayerGltf?: boolean;
+  /** Reports raw GLTF bbox metrics to parent renderers that need layout before Clone commits. */
+  onModelMetrics?: (metrics: {
+    bottom: number;
+    center: { x: number; y: number; z: number };
+    maxDim: number;
+    sizeSq: number;
+  }) => void;
+  /** Simple material fallback for GLBs whose original materials do not render in RN map Canvas. */
+  basicMaterialColor?: string;
   /**
    * r3f-native: `cloneSkinnedScene` + `<primitive>` не рисует некоторые skinned GLB;
    * `<Clone>` из drei согласован с reconciler. По умолчанию включён.
@@ -233,8 +243,8 @@ function resolveLocomotionClips(
   return { idle, walk };
 }
 
-/** In r3f lower useFrame priority runs earlier; ARNode is 0 — we use 8 so mixer runs after locomotionAnimRef updates. */
-const SKIN_MIXER_PRIORITY = 8;
+/** Keep default render priority so r3f continues to render the Canvas automatically. */
+const SKIN_MIXER_PRIORITY = 0;
 
 /**
  * После онбординга `<HomeScreen>` перемонтируется, и `<ModelFromBundledModule>` создаётся заново.
@@ -521,6 +531,7 @@ function ModelSkinnedPrimitive({
   skinAnimationRef,
   skinClipHints,
   skinLocomotionHardSwitch = false,
+  basicMaterialColor,
   ...groupProps
 }: {
   gltf: GltfResult;
@@ -528,12 +539,26 @@ function ModelSkinnedPrimitive({
   skinAnimationRef?: MutableRefObject<'idle' | 'walk'>;
   skinClipHints?: SkinLocomotionHints;
   skinLocomotionHardSwitch?: boolean;
+  basicMaterialColor?: string;
 } & Omit<ThreeElements['group'], 'ref'>) {
   const sceneInstance = useMemo(() => {
     const root = cloneSkinnedScene(gltf.scene);
     disableSkinnedFrustumCull(root);
+    if (basicMaterialColor) {
+      const fallbackMaterial = new MeshBasicMaterial({
+        color: basicMaterialColor,
+        depthTest: true,
+        depthWrite: true,
+      });
+      root.traverse((obj) => {
+        if (obj instanceof Mesh || obj instanceof SkinnedMesh) {
+          obj.material = fallbackMaterial;
+          obj.frustumCulled = false;
+        }
+      });
+    }
     return root;
-  }, [gltf.scene]);
+  }, [basicMaterialColor, gltf.scene]);
   const mixer = useMemo(
     () => new AnimationMixer(sceneInstance),
     [sceneInstance]
@@ -574,8 +599,7 @@ function ModelSkinnedPrimitive({
   const walkActionRef = useRef<AnimationAction | null>(null);
   const appliedAnimRef = useRef<'idle' | 'walk' | null>(null);
 
-  const runMixer =
-    driveAnimations || gltf.animations.length > 0;
+  const runMixer = driveAnimations;
 
   useEffect(() => {
     if (!runMixer) return;
@@ -691,18 +715,32 @@ function ModelFromUri({
   skinClipHints,
   skinLocomotionHardSwitch = false,
   debugPlayerGltf = false,
+  onModelMetrics,
+  basicMaterialColor,
   useDreiClone = true,
   ...groupProps
 }: UriProps) {
   const gltf = useGLTF(uri, ...GLTF_WITHOUT_DRACO_MESHOPT);
 
   useEffect(() => {
-    if (!debugPlayerGltf || !__DEV__) return;
+    if (!__DEV__) return;
     const childrenLen = gltf.scene.children.length;
     const animNames = gltf.animations.map((a) => a.name);
     const bbox = new Box3().setFromObject(gltf.scene);
     const sz = new Vector3();
+    const center = new Vector3();
     bbox.getSize(sz);
+    bbox.getCenter(center);
+    const sizeSq = sz.lengthSq();
+    if (sizeSq > 1e-8) {
+      onModelMetrics?.({
+        bottom: -bbox.min.y,
+        center: { x: center.x, y: center.y, z: center.z },
+        maxDim: Math.max(sz.x, sz.y, sz.z),
+        sizeSq,
+      });
+    }
+    if (!debugPlayerGltf) return;
     console.log('[AR debug player GLB] gltf.scene.children.length', childrenLen);
     console.log('[AR debug player GLB] gltf.animations', animNames);
     console.log('[AR debug player GLB] bbox size', {
@@ -720,7 +758,13 @@ function ModelFromUri({
         sz
       );
     }
-  }, [debugPlayerGltf, gltf.scene, gltf.animations]);
+  }, [
+    debugPlayerGltf,
+    gltf.scene,
+    gltf.animations,
+    uri,
+    onModelMetrics,
+  ]);
 
   if (useDreiClone) {
     return (
@@ -742,6 +786,7 @@ function ModelFromUri({
       skinAnimationRef={skinAnimationRef}
       skinClipHints={skinClipHints}
       skinLocomotionHardSwitch={skinLocomotionHardSwitch}
+      basicMaterialColor={basicMaterialColor}
       {...groupProps}
     />
   );
@@ -760,7 +805,9 @@ function ModelFromBundledModule({
     let cancelled = false;
     bundledModelModuleToUri(moduleId)
       .then((u) => {
-        if (!cancelled) setUri(u);
+        if (!cancelled) {
+          setUri(u);
+        }
       })
       .catch((e) => {
         if (__DEV__) console.warn('[Model] failed to resolve bundled GLB uri', e);

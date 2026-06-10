@@ -34,9 +34,16 @@ export type HomeScreenMapSectionProps = {
   onRecenter: () => void;
   resourceStrip: Omit<HomeResourceStripProps, 'style'>;
   mapRegionTickRef: RefObject<number>;
+  mapRegion?: Region | null;
   mapArObjects: ARObject[];
+  /** Spawn ids with creature GLB in `mapArObjects` (excludes player). */
+  arCreatureSpawnIds?: readonly string[];
+  /** Map camera bearing — overlay model yaw is relative to this. */
+  mapCameraHeadingRef?: React.RefObject<number>;
   /** Hide custom 2D avatar marker (used when 3D player is rendered through `MapARScene`). */
   hideUserMarker?: boolean;
+  /** High-frequency, fires during pan/zoom gestures — keep it cheap (ref bump, no setState). */
+  onMapRegionChange?: (region: Region) => void;
   onMapRegionChangeComplete: (region: Region) => void;
   onMapLayoutReady: () => void;
   onPressReportCleanup: () => void;
@@ -68,8 +75,12 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
     onRecenter,
     resourceStrip,
     mapRegionTickRef,
+    mapRegion,
     mapArObjects,
+    arCreatureSpawnIds,
+    mapCameraHeadingRef,
     hideUserMarker,
+    onMapRegionChange,
     onMapRegionChangeComplete,
     onMapLayoutReady,
     onPressReportCleanup,
@@ -124,7 +135,10 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
         onRecenter={onRecenter}
       />
 
-      <View style={[styles.mapWrapper, { height: mapHeight }]}>
+      <View
+        style={[styles.mapWrapper, { height: mapHeight }]}
+        onLayout={onMapLayoutReady}
+      >
         <WorldMap
           ref={mapRef}
           style={styles.mapInner}
@@ -135,11 +149,12 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
           userAvatarSource={userAvatarSource}
           userAvatarId={userAvatarId}
           hideUserMarker={hideUserMarker}
+          onRegionChange={onMapRegionChange}
           onRegionChangeComplete={onMapRegionChangeComplete}
           onMapReady={onMapLayoutReady}
           onPress={cleanupPlacementMode ? handleMapPress : undefined}
         >
-          <HomeMapLayer {...homeMapLayerProps} />
+          <HomeMapLayer {...homeMapLayerProps} arCreatureSpawnIds={arCreatureSpawnIds} />
         </WorldMap>
         {cleanupPlacementMode ? (
           <View style={styles.cleanupPlacementBanner} pointerEvents="box-none">
@@ -169,7 +184,9 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
             mapRef={mapRef}
             objects={mapArObjects}
             mapMode={mapMode}
+            mapRegion={mapRegion}
             regionTickRef={mapRegionTickRef}
+            mapCameraHeadingRef={mapCameraHeadingRef}
           />
         ) : null}
         <TouchableOpacity

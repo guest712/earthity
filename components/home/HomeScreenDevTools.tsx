@@ -1,6 +1,7 @@
 import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 
+import { IS_EXPO_GO } from '../../lib/dev/map3dRuntime';
 import { homeScreenStyles as styles } from './homeScreen.styles';
 
 export type HomeScreenDevToolsProps = {
@@ -19,6 +20,7 @@ export type HomeScreenDevToolsProps = {
   onDevAddAllTrash10: () => void;
   onDevAddDobri1000: () => void;
   onDevAddXp1000: () => void;
+  onDevSpawnFox?: () => void;
   onResetSave: () => Promise<void>;
   /** Player AR (3D-model on map). Drives both the WorldMap marker visibility and `MapARScene` player object. */
   playerArEnabled?: boolean;
@@ -46,6 +48,7 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
     onDevAddAllTrash10,
     onDevAddDobri1000,
     onDevAddXp1000,
+    onDevSpawnFox,
     onResetSave,
     playerArEnabled,
     onTogglePlayerAr,
@@ -53,6 +56,13 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
 
   return (
     <>
+      {IS_EXPO_GO && (
+        <View style={styles.devGeoHint}>
+          <Text style={styles.devGeoHintText}>
+            DEV: 3D на карте недоступен в Expo Go — `npx expo run:android` (dev build)
+          </Text>
+        </View>
+      )}
       {isLocationFallback && (
         <View style={styles.devGeoHint}>
           <Text style={styles.devGeoHintText}>DEV GEO: fallback location active</Text>
@@ -71,7 +81,7 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
               onPress={onTogglePlayerAr}
             >
               <Text style={styles.devPanelBtnText}>
-                включить 3д-модель: {playerArEnabled ? 'ON' : 'OFF'}
+                3D (наклон): {playerArEnabled ? 'ON' : 'OFF'}
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -102,6 +112,11 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
           <TouchableOpacity style={styles.devPanelBtn} onPress={onOpenThreeTest}>
             <Text style={styles.devPanelBtnText}>open 3D test</Text>
           </TouchableOpacity>
+          {onDevSpawnFox ? (
+            <TouchableOpacity style={styles.devPanelBtn} onPress={onDevSpawnFox}>
+              <Text style={styles.devPanelBtnText}>spawn fox nearby</Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity style={styles.devPanelBtn} onPress={onDevAddWater3}>
             <Text style={styles.devPanelBtnText}>+3 water</Text>
           </TouchableOpacity>
