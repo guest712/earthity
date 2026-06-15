@@ -67,6 +67,9 @@ export function computeCleanupCleaningRewards(spot: CleanupSpot): {
   xp: number;
   multiplier: number;
 } {
+  if (spot.kind === 'help') {
+    return { dobri: 0, xp: 0, multiplier: 1 };
+  }
   const multiplier = spot.rewardMultiplier;
   return {
     dobri: Math.round(CLEANUP_BASE_DOBRI * multiplier),

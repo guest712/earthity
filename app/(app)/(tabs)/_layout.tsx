@@ -1,5 +1,4 @@
 import { HapticTab } from '@/components/haptic-tab';
-import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { InventoryProvider } from '../../../features/inventory/inventory.context';
@@ -32,7 +31,15 @@ function TabsContent() {
         name="index"
         options={{
           title: t.tabHome,
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
+          tabBarIcon: () => <Text style={{ fontSize: 22 }}>🗺️</Text>,
+        }}
+      />
+      <Tabs.Screen
+        name="dom"
+        options={{
+          href: tabHref,
+          title: t.tabDom,
+          tabBarIcon: () => <Text style={{ fontSize: 22 }}>🏠</Text>,
         }}
       />
       <Tabs.Screen

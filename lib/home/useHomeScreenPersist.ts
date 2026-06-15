@@ -129,8 +129,25 @@ export function useHomeScreenPersist({
       setDobri(save.dobri);
       setTotalDobri(save.totalDobri || save.dobri || 0);
       setXp(save.xp);
+      setDeeds(save.deeds);
+      setCompleted(save.completed);
+      setOutdoorDeeds(save.outdoorDeeds);
+      setHomeDeeds(save.homeDeeds);
+      setPetDeeds(save.petDeeds);
+      setTestDeeds(save.testDeeds);
     },
-    [setAvatar, setDobri, setTotalDobri, setXp]
+    [
+      setAvatar,
+      setCompleted,
+      setDeeds,
+      setDobri,
+      setHomeDeeds,
+      setOutdoorDeeds,
+      setPetDeeds,
+      setTestDeeds,
+      setTotalDobri,
+      setXp,
+    ]
   );
 
   const autosavePayload = useMemo(

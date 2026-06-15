@@ -17,18 +17,23 @@ export function useHomeQuestLists(
     [drops]
   );
 
+  const isOutdoorGhostQuest = useCallback((q: Quest) => q.type === 'trash' || q.type === 'help', []);
+
   const activeQuests = useMemo(
-    () => QUESTS.filter((q) => !completed.includes(q.id) && isQuestUnlocked(q)),
-    [completed, isQuestUnlocked]
+    () =>
+      QUESTS.filter(
+        (q) => !completed.includes(q.id) && isQuestUnlocked(q) && !isOutdoorGhostQuest(q)
+      ),
+    [completed, isOutdoorGhostQuest, isQuestUnlocked]
   );
 
   const filterByCategory = useCallback(
     (q: Quest) => {
-      if (category === 'outdoor') return q.type === 'trash' || q.type === 'help';
+      if (category === 'outdoor') return false;
       if (category === 'home') return q.type === 'home';
-      return true;
+      return !isOutdoorGhostQuest(q);
     },
-    [category]
+    [category, isOutdoorGhostQuest]
   );
 
   const filteredQuests = useMemo(
@@ -38,8 +43,10 @@ export function useHomeQuestLists(
 
   const lockedQuests = useMemo(
     () =>
-      QUESTS.filter((q) => !completed.includes(q.id) && !isQuestUnlocked(q)).filter(filterByCategory),
-    [completed, filterByCategory, isQuestUnlocked]
+      QUESTS.filter(
+        (q) => !completed.includes(q.id) && !isQuestUnlocked(q) && !isOutdoorGhostQuest(q)
+      ).filter(filterByCategory),
+    [completed, filterByCategory, isOutdoorGhostQuest, isQuestUnlocked]
   );
 
   return { activeQuests, filteredQuests, lockedQuests, isQuestUnlocked };

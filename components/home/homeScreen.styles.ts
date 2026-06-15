@@ -48,6 +48,12 @@ export const homeScreenStyles = StyleSheet.create({
   statLabel: { fontSize: 9, color: 'rgba(255,255,255,0.35)', letterSpacing: 1 },
   list: { flex: 1, padding: 20 },
   sectionTitle: { fontSize: 16, color: '#e8e4d8', fontWeight: '500', marginBottom: 16 },
+  outdoorMapHint: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.45)',
+    lineHeight: 19,
+    marginBottom: 16,
+  },
   card: {
     flexDirection: 'row',
     alignItems: 'center',

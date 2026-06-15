@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { CREATURES } from '../../features/creatures/creature.constants';
 import {
@@ -16,6 +16,8 @@ export function useCreatureMapSpawns(location: { latitude: number; longitude: nu
     null
   );
   const [lastSpawnRefreshAt, setLastSpawnRefreshAt] = useState(0);
+  const lastSpawnCenterRef = useRef<{ latitude: number; longitude: number } | null>(null);
+  const lastSpawnRefreshAtRef = useRef(0);
 
   useEffect(() => {
     if (!location) return;
@@ -32,10 +34,10 @@ export function useCreatureMapSpawns(location: { latitude: number; longitude: nu
       });
 
       const needsRefresh = shouldRefreshCreatureSpawns({
-        lastSpawnCenter,
+        lastSpawnCenter: lastSpawnCenterRef.current,
         currentLatitude: location.latitude,
         currentLongitude: location.longitude,
-        lastRefreshAt: lastSpawnRefreshAt,
+        lastRefreshAt: lastSpawnRefreshAtRef.current,
         now,
       });
 
@@ -66,16 +68,21 @@ export function useCreatureMapSpawns(location: { latitude: number; longitude: nu
     });
 
     if (shouldUpdateSpawnMeta) {
-      setLastSpawnCenter({
+      const center = {
         latitude: location.latitude,
         longitude: location.longitude,
-      });
+      };
+      lastSpawnCenterRef.current = center;
+      lastSpawnRefreshAtRef.current = now;
+      setLastSpawnCenter(center);
       setLastSpawnRefreshAt(now);
     }
-  }, [location, lastSpawnCenter, lastSpawnRefreshAt]);
+  }, [location]);
 
   const hydrateCreatureMapSpawns = useCallback((snapshot: CreatureMapSpawnsSave) => {
     setActiveSpawns(snapshot.activeSpawns);
+    lastSpawnCenterRef.current = snapshot.lastSpawnCenter;
+    lastSpawnRefreshAtRef.current = snapshot.lastSpawnRefreshAt;
     setLastSpawnCenter(snapshot.lastSpawnCenter);
     setLastSpawnRefreshAt(snapshot.lastSpawnRefreshAt);
   }, []);

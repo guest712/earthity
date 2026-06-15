@@ -49,7 +49,13 @@ type Props = {
 
 export default function ModerationQueueItem({ t, spot, busy, onApprove, onReject }: Props) {
   const isReport = spot.status === 'pending_review';
-  const title = isReport ? t.moderationReportTitle : t.moderationCleanupTitle;
+  const title = isReport
+    ? spot.kind === 'help'
+      ? t.cleanupSpotHelpTitle
+      : t.moderationReportTitle
+    : spot.kind === 'help'
+      ? t.cleanupSpotHelpTitle
+      : t.moderationCleanupTitle;
 
   return (
     <View style={styles.card}>

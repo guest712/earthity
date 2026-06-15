@@ -79,15 +79,17 @@ export default function CleanupSpotSheet({
   const isPendingCleanup = spot.status === 'pending_cleanup';
   const isOwnerCleaned =
     isOwn && spot.status === 'cleaned' && spot.proofPath != null && spot.ownerAcknowledgedAt == null;
+  const isHelp = spot.kind === 'help';
   const multLabel = displayRewardMultiplier(spot.rewardMultiplier);
   const epicLine =
-    spot.rewardTier === 'epic'
+    !isHelp && spot.rewardTier === 'epic'
       ? t.cleanupSpotEpicQuest.replace('{mult}', String(multLabel))
-      : spot.rewardTier === 'rare'
+      : !isHelp && spot.rewardTier === 'rare'
         ? t.cleanupSpotRareQuest.replace('{mult}', String(multLabel))
         : null;
 
   const showReportPhoto =
+    !isHelp &&
     spot.reportPhotoPath != null &&
     (spot.status === 'open' ||
       spot.status === 'pending_review' ||
@@ -99,11 +101,15 @@ export default function CleanupSpotSheet({
       <Pressable style={styles.backdrop} onPress={onClose} />
       <View style={styles.card}>
         {!showReportPhoto && !isOwnerCleaned && !spot.proofPath ? (
-          <Text style={styles.emoji}>🗑️</Text>
+          <Text style={styles.emoji}>{isHelp ? '🤝' : '🗑️'}</Text>
         ) : null}
 
         <Text style={styles.title}>
-          {isOwnerCleaned ? t.cleanupSpotOwnerCleanedTitle : t.cleanupSpotTitle}
+          {isOwnerCleaned
+            ? t.cleanupSpotOwnerCleanedTitle
+            : isHelp
+              ? t.cleanupSpotHelpTitle
+              : t.cleanupSpotTitle}
         </Text>
 
         {isOwnerCleaned ? (
@@ -166,12 +172,15 @@ export default function CleanupSpotSheet({
             {epicLine}
           </Text>
         ) : null}
-        {!isOwn && !isOwnerCleaned && spot.rewardTier !== 'normal' ? (
+        {!isOwn && !isOwnerCleaned && !isHelp && spot.rewardTier !== 'normal' ? (
           <Text style={styles.rewardHint}>
             {t.cleanupSpotRewardHint
               .replace('{dobri}', String(Math.round(CLEANUP_BASE_DOBRI * spot.rewardMultiplier)))
               .replace('{xp}', String(Math.round(CLEANUP_BASE_XP * spot.rewardMultiplier)))}
           </Text>
+        ) : null}
+        {isHelp && !isOwn && !isOwnerCleaned && spot.status === 'open' ? (
+          <Text style={styles.rewardHint}>{t.cleanupSpotHelpRewardLaterHint}</Text>
         ) : null}
         {isOwn && !isOwnerCleaned ? (
           <Text style={styles.ownHint}>{t.cleanupSpotYourReport}</Text>
@@ -213,7 +222,9 @@ export default function CleanupSpotSheet({
             {isSubmitting ? (
               <ActivityIndicator color="#0c120c" />
             ) : (
-              <Text style={styles.btnPrimaryText}>{t.cleanupSpotMarkCleaned}</Text>
+              <Text style={styles.btnPrimaryText}>
+                {isHelp ? t.cleanupSpotMarkHelped : t.cleanupSpotMarkCleaned}
+              </Text>
             )}
           </TouchableOpacity>
         ) : null}

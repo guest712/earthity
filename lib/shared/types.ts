@@ -43,6 +43,8 @@ export type QuestUnlockCondition = {
   amount: number;
 };
 
+export type HomeMiniGameKind = 'sort_trash';
+
 export type Quest = {
   id: number;
   title: Translation;
@@ -51,6 +53,8 @@ export type Quest = {
   type: QuestType;
   emoji: string;
   unlockedBy?: QuestUnlockCondition;
+  /** Optional ritual mini-game on the Dom tab (home quests). */
+  homeMiniGame?: HomeMiniGameKind;
 };
 
 export type CreatureType = 'animal' | 'flower';

@@ -7,6 +7,7 @@ import {
 } from '../../features/cleanupSpots/cleanupSpot.constants';
 import type {
   CleanupSpot,
+  CleanupSpotKind,
   CleanupSpotMapBounds,
   CreateCleanupSpotErrorCode,
 } from '../../features/cleanupSpots/cleanupSpot.types';
@@ -17,7 +18,7 @@ type CleanupSpotRow = {
   user_id: string;
   latitude: number;
   longitude: number;
-  kind: 'trash';
+  kind: CleanupSpot['kind'];
   status: CleanupSpot['status'];
   note: string | null;
   created_at: string;
@@ -36,7 +37,7 @@ function mapRow(row: CleanupSpotRow): CleanupSpot {
     userId: row.user_id,
     latitude: row.latitude,
     longitude: row.longitude,
-    kind: row.kind,
+    kind: row.kind ?? 'trash',
     status: row.status,
     note: row.note,
     createdAt: row.created_at,
@@ -351,19 +352,29 @@ async function fetchLatestOwnPendingSpot(
 export async function createCleanupSpotAt(
   latitude: number,
   longitude: number,
-  reportPhotoPath: string,
-  note?: string
+  options: {
+    kind: CleanupSpotKind;
+    reportPhotoPath?: string | null;
+    note?: string;
+  }
 ): Promise<{
   spot: CleanupSpot | null;
   error: string | null;
   errorCode: CreateCleanupSpotErrorCode | null;
 }> {
+  const { kind, reportPhotoPath, note } = options;
+  const trimmedNote = note?.trim() || null;
+
   if (!isSupabaseConfigured()) {
     return { spot: null, error: 'missing_supabase', errorCode: 'missing_supabase' };
   }
 
-  if (!reportPhotoPath.trim()) {
+  if (kind === 'trash' && !reportPhotoPath?.trim()) {
     return { spot: null, error: 'photo_required', errorCode: 'photo_required' };
+  }
+
+  if (kind === 'help' && !trimmedNote) {
+    return { spot: null, error: 'description_required', errorCode: 'description_required' };
   }
 
   const userId = await getCurrentAuthUserId();
@@ -384,10 +395,11 @@ export async function createCleanupSpotAt(
     user_id: userId,
     latitude,
     longitude,
-    note: note?.trim() || null,
+    kind,
+    note: trimmedNote,
     expires_at: expiresAt,
     status: 'pending_review',
-    report_photo_path: reportPhotoPath,
+    report_photo_path: kind === 'trash' ? reportPhotoPath!.trim() : null,
   });
 
   if (insertError) {
@@ -443,6 +455,45 @@ export async function submitCleanupProof(
 
   if (error) {
     if (__DEV__) console.warn('[cleanupSpots] submit proof failed', error.message);
+    return { ok: false, error: error.message };
+  }
+
+  if (!data?.length) {
+    return { ok: false, error: 'not_updated' };
+  }
+
+  return { ok: true, error: null };
+}
+
+/** Help quest: volunteer responds without proof photo; reward from requester comes later. */
+export async function respondToHelpSpot(
+  spotId: string
+): Promise<{ ok: boolean; error: string | null }> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: 'missing_supabase' };
+  }
+
+  const userId = await getCurrentAuthUserId();
+  if (!userId) {
+    return { ok: false, error: 'not_authenticated' };
+  }
+
+  const { data, error } = await getSupabase()
+    .from('cleanup_spots')
+    .update({
+      status: 'pending_cleanup',
+      cleaned_by: userId,
+      proof_path: null,
+      cleaned_at: null,
+      cleaned_reward_claimed: true,
+    })
+    .eq('id', spotId)
+    .eq('kind', 'help')
+    .eq('status', 'open')
+    .select('id');
+
+  if (error) {
+    if (__DEV__) console.warn('[cleanupSpots] respond help failed', error.message);
     return { ok: false, error: error.message };
   }
 

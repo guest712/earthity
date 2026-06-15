@@ -2,8 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { Marker } from 'react-native-maps';
 
-import type { CleanupSpot } from '../../features/cleanupSpots/cleanupSpot.types';
+import type { CleanupSpot, CleanupSpotKind } from '../../features/cleanupSpots/cleanupSpot.types';
 import { getCleanupSpotMarkerStyle } from './cleanupSpotMarkerStyle';
+
+export function cleanupSpotMarkerEmoji(kind: CleanupSpotKind): string {
+  return kind === 'help' ? '🤝' : '🗑️';
+}
 
 export const CLEANUP_MARKER_SIZE = 40;
 
@@ -26,6 +30,7 @@ type Props = {
   onPress?: (e: { stopPropagation?: () => void }) => void;
   /** Placement draft pin — fixed orange style, no spot metadata. */
   draft?: boolean;
+  draftKind?: CleanupSpotKind;
 };
 
 /** Fixed-size circle + short tracksViewChanges — same approach as user avatar / creature markers. */
@@ -38,6 +43,7 @@ export default function CleanupSpotMapMarker({
   epicLabel,
   onPress,
   draft = false,
+  draftKind = 'trash',
 }: Props) {
   const [tracksViewChanges, setTracksViewChanges] = useState(true);
 
@@ -55,6 +61,8 @@ export default function CleanupSpotMapMarker({
     : getCleanupSpotMarkerStyle(spot!, selected);
 
   if (!draft && !spot) return null;
+
+  const emoji = draft ? cleanupSpotMarkerEmoji(draftKind) : cleanupSpotMarkerEmoji(spot!.kind);
 
   return (
     <Marker
@@ -75,7 +83,7 @@ export default function CleanupSpotMapMarker({
               ...(Platform.OS === 'android' ? { includeFontPadding: false } : null),
             }}
           >
-            🗑️
+            {emoji}
           </Text>
         </View>
         {epicLabel ? (

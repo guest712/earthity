@@ -1,5 +1,8 @@
 export type MapLatLng = { latitude: number; longitude: number };
 
+/** Map marker quest kind: trash cleanup vs asking help from nearby players. */
+export type CleanupSpotKind = 'trash' | 'help';
+
 export type CleanupSpotStatus =
   | 'pending_review'
   | 'open'
@@ -16,7 +19,7 @@ export type CleanupSpot = {
   userId: string;
   latitude: number;
   longitude: number;
-  kind: 'trash';
+  kind: CleanupSpotKind;
   status: CleanupSpotStatus;
   note: string | null;
   createdAt: string;
@@ -36,6 +39,7 @@ export type CreateCleanupSpotErrorCode =
   | 'not_authenticated'
   | 'active_limit'
   | 'photo_required'
+  | 'description_required'
   | 'photo_upload_failed'
   | 'schema_outdated'
   | 'unknown';

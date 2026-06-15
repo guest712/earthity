@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Image, Text, View } from 'react-native';
 import { Circle, Marker, Polygon } from 'react-native-maps';
 
@@ -21,7 +21,7 @@ import type { LocaleStrings } from '../../lib/i18n/locale-strings';
 import { getCreatureInteractionRadiusMeters } from '../../lib/shared/game-engine';
 import { getDistance } from '../../lib/shared/game-utils';
 import { CLEANUP_SPOT_PLACE_MAX_DISTANCE_M } from '../../features/cleanupSpots/cleanupSpot.constants';
-import type { CleanupSpot, MapLatLng } from '../../features/cleanupSpots/cleanupSpot.types';
+import type { CleanupSpot, CleanupSpotKind, MapLatLng } from '../../features/cleanupSpots/cleanupSpot.types';
 import type { Creature, DailyQuestKind, LanguageCode, Quest, SpawnedCreature } from '../../lib/shared/types';
 
 import { displayRewardMultiplier } from '../../features/cleanupSpots/cleanupReward';
@@ -60,6 +60,7 @@ export type HomeMapLayerProps = {
   onCleanupSpotPress: (spot: CleanupSpot) => void;
   cleanupPlacementMode: boolean;
   cleanupDraftCoordinate: MapLatLng | null;
+  cleanupDraftKind?: CleanupSpotKind;
   /** Spawn ids with GLB in `MapARScene` (3D tilt only) — hide 2D sprite, keep tap hitbox. */
   arCreatureSpawnIds?: readonly string[];
 };
@@ -99,13 +100,17 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
     onCleanupSpotPress,
     cleanupPlacementMode,
     cleanupDraftCoordinate,
+    cleanupDraftKind = 'trash',
     arCreatureSpawnIds = [],
   } = props;
 
   const lat0 = location?.latitude ?? DEFAULT_LAT;
   const lng0 = location?.longitude ?? DEFAULT_LNG;
 
-  const softGreenBelt = SHOW_SOFT_GREEN_ZONE_POLYGON ? getSoftGreenBeltPolygon({ latitude: lat0, longitude: lng0 }) : null;
+  const softGreenBelt = useMemo(
+    () => (SHOW_SOFT_GREEN_ZONE_POLYGON ? getSoftGreenBeltPolygon({ latitude: lat0, longitude: lng0 }) : null),
+    [lat0, lng0]
+  );
 
   return (
     <>
@@ -131,7 +136,12 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
       ) : null}
 
       {cleanupDraftCoordinate ? (
-        <CleanupSpotMapMarker coordinate={cleanupDraftCoordinate} draft zIndex={15} />
+        <CleanupSpotMapMarker
+          coordinate={cleanupDraftCoordinate}
+          draft
+          draftKind={cleanupDraftKind}
+          zIndex={15}
+        />
       ) : null}
 
       {cleanupSpots.map((spot) => {
@@ -162,19 +172,8 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
         );
       })}
 
-      {filteredQuests.map((q) => (
-        <Marker
-          key={q.id}
-          coordinate={{
-            latitude: lat0 + q.id * 0.003,
-            longitude: lng0 + q.id * 0.002,
-          }}
-          title={q.title[lang]}
-          description={`+${q.reward} ${t.reward}`}
-          onPress={() => onQuestMarkerPress(q)}
-        />
-      ))}
 
+      {/* Outdoor map quests: cleanup_spots only (ghost static quests removed). */}
       {activeSpawns.map((spawn) => {
         const creature = CREATURES.find((c) => c.id === spawn.creatureId);
         if (!creature) return null;

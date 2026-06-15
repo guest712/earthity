@@ -39,8 +39,15 @@ export default function HomeScreenQuestPanel(props: HomeScreenQuestPanelProps) {
       <CategoryTabs category={category} onChange={onCategoryChange} labels={categoryLabels} />
       <ScrollView style={styles.list}>
         <Text style={styles.sectionTitle}>
-          {filteredQuests.length > 0 ? `${filteredQuests.length} ${t.nearby}` : t.clean}
+          {category === 'outdoor'
+            ? t.outdoorQuestsMapHint
+            : filteredQuests.length > 0
+              ? `${filteredQuests.length} ${t.nearby}`
+              : t.clean}
         </Text>
+        {category === 'outdoor' ? (
+          <Text style={styles.outdoorMapHint}>{t.outdoorQuestsMapHintDetail}</Text>
+        ) : null}
         {filteredQuests.map((q) => (
           <TouchableOpacity key={q.id} style={styles.card} onPress={() => onQuestCardPress(q)}>
             <Text style={styles.cardEmoji}>{q.emoji}</Text>
@@ -51,7 +58,7 @@ export default function HomeScreenQuestPanel(props: HomeScreenQuestPanelProps) {
             <Text style={styles.cardReward}>+{q.reward}🪙</Text>
           </TouchableOpacity>
         ))}
-        {filteredQuests.length === 0 && lockedQuests.length === 0 && (
+        {filteredQuests.length === 0 && lockedQuests.length === 0 && category !== 'outdoor' && (
           <View style={{ alignItems: 'center', marginTop: 40, gap: 16 }}>
             <Text style={styles.empty}>{t.empty}</Text>
             <TouchableOpacity

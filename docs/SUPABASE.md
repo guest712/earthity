@@ -38,6 +38,7 @@ GOOGLE_MAPS_API_KEY=...
 | 011 | `supabase/migrations/011_storage_update_policy.sql` | Storage UPDATE для retry/upsert в `cleanup-photos` |
 | 012 | `supabase/migrations/012_owner_acknowledged.sql` | Автор видит cleaned-метку до «Понятно» (`owner_acknowledged_at`) |
 | 013 | `supabase/migrations/013_moderators_rls.sql` | In-app модерация: `app_moderators` + RLS очереди |
+| 014 | `supabase/migrations/014_cleanup_spot_kind_help.sql` | `kind`: `trash` \| `help`; help — описание без фото при INSERT |
 
 После каждой миграции: проверить **Table Editor** и **Authentication → Policies**.
 
@@ -68,6 +69,7 @@ Shared метки на карте.
 | `latitude`, `longitude` | координаты |
 | `status` | `pending_review` \| `open` \| `in_raid` \| `pending_cleanup` \| `cleaned` \| … |
 | `user_id` | uuid автора метки |
+| `kind` | `trash` (фото при создании) \| `help` (описание, без фото) |
 | `cleaned_by` | uuid того, кто отметил уборку |
 | `report_photo_path` | Storage path фото при создании метки |
 | `proof_path` | Storage path фото при «убрал» |

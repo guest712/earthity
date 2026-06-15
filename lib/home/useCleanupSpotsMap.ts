@@ -7,7 +7,7 @@ import {
   CLEANUP_SPOTS_FETCH_DEBOUNCE_MS,
 } from '../../features/cleanupSpots/cleanupSpot.constants';
 import { computeCleanupCleaningRewards } from '../../features/cleanupSpots/cleanupReward';
-import type { CleanupSpot, MapLatLng } from '../../features/cleanupSpots/cleanupSpot.types';
+import type { CleanupSpot, CleanupSpotKind, MapLatLng } from '../../features/cleanupSpots/cleanupSpot.types';
 import type { LocaleStrings } from '../i18n/locale-strings';
 import { getDistance } from '../shared/game-utils';
 import {
@@ -28,6 +28,7 @@ import {
   acknowledgeOwnerCleanupSpot,
   getCurrentAuthUserId,
   regionToCleanupBounds,
+  respondToHelpSpot,
   submitCleanupProof,
 } from '../supabase/cleanupSpots';
 import { isSupabaseConfigured } from '../supabase/client';
@@ -53,6 +54,10 @@ function alertCleanupSaveError(
 ) {
   if (errorCode === 'schema_outdated') {
     Alert.alert(t.cleanupReportError, t.cleanupReportErrorMigration);
+    return;
+  }
+  if (errorCode === 'description_required') {
+    Alert.alert(t.cleanupReportError, t.cleanupPlacementDescriptionRequired);
     return;
   }
   const body = detail ? t.cleanupReportErrorDetail.replace('{detail}', detail) : undefined;
@@ -86,6 +91,8 @@ export function useCleanupSpotsMap({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [placementMode, setPlacementMode] = useState(false);
   const [draftCoordinate, setDraftCoordinate] = useState<MapLatLng | null>(null);
+  const [draftKind, setDraftKind] = useState<CleanupSpotKind>('trash');
+  const [draftNote, setDraftNote] = useState('');
   const fetchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const claimUnclaimedCleanupRewards = useCallback(async () => {
@@ -93,9 +100,10 @@ export function useCleanupSpotsMap({
     if (!userId) return;
 
     const unclaimed = await fetchUnclaimedCleanupRewards(userId);
-    if (unclaimed.length === 0) return;
+    const rewardable = unclaimed.filter((spot) => spot.kind !== 'help');
+    if (rewardable.length === 0) return;
 
-    for (const spot of unclaimed) {
+    for (const spot of rewardable) {
       onGrantCleanupReward(computeCleanupCleaningRewards(spot));
       await claimCleanupReward(spot.id);
     }
@@ -126,6 +134,8 @@ export function useCleanupSpotsMap({
   const exitPlacementMode = useCallback(() => {
     setPlacementMode(false);
     setDraftCoordinate(null);
+    setDraftKind('trash');
+    setDraftNote('');
   }, []);
 
   const isWithinPlacementRadius = useCallback(
@@ -145,25 +155,26 @@ export function useCleanupSpotsMap({
   }, []);
 
   useEffect(() => {
-    if (!mapRegion && location && isSupabaseConfigured()) {
-      void refreshSpots({
-        latitude: location.latitude,
-        longitude: location.longitude,
-        latitudeDelta: 0.02,
-        longitudeDelta: 0.02,
-      });
-    }
-  }, [location, mapRegion, refreshSpots]);
+    if (!isSupabaseConfigured()) return;
 
-  useEffect(() => {
-    if (!mapRegion || !isSupabaseConfigured()) return;
+    const region =
+      mapRegion ??
+      (location
+        ? {
+            latitude: location.latitude,
+            longitude: location.longitude,
+            latitudeDelta: 0.02,
+            longitudeDelta: 0.02,
+          }
+        : null);
+    if (!region) return;
 
     if (fetchDebounceRef.current) {
       clearTimeout(fetchDebounceRef.current);
     }
 
     fetchDebounceRef.current = setTimeout(() => {
-      void refreshSpots(mapRegion);
+      void refreshSpots(region);
     }, CLEANUP_SPOTS_FETCH_DEBOUNCE_MS);
 
     return () => {
@@ -171,12 +182,87 @@ export function useCleanupSpotsMap({
         clearTimeout(fetchDebounceRef.current);
       }
     };
-  }, [mapRegion, refreshSpots]);
+  }, [mapRegion, location, refreshSpots]);
+
+  const finalizeCreatedSpot = useCallback(
+    async (spot: CleanupSpot) => {
+      exitPlacementMode();
+      setSpots((prev) => mergeSpotsById(prev, [spot]));
+      setSelectedSpot(spot);
+      Alert.alert(t.cleanupSpotPendingReview, t.cleanupReportPendingSuccess);
+      if (mapRegion) {
+        await refreshSpots(mapRegion);
+      }
+    },
+    [exitPlacementMode, mapRegion, refreshSpots, t]
+  );
+
+  const handleActiveLimitError = useCallback(
+    async (userId: string) => {
+      const ownActive = await fetchOwnActiveCleanupSpots(userId);
+      if (ownActive.length > 0) {
+        setSpots((prev) => mergeSpotsById(prev, ownActive));
+      }
+      const limitBody = t.cleanupReportActiveLimitBody.replace(
+        '{count}',
+        String(ownActive.length > 0 ? ownActive.length : 3)
+      );
+      Alert.alert(t.cleanupReportActiveLimitTitle, limitBody);
+    },
+    [t]
+  );
 
   const submitPlacementAt = useCallback(
-    (coord: MapLatLng) => {
+    (coord: MapLatLng, kind: CleanupSpotKind, note: string) => {
       if (!isSupabaseConfigured()) {
         Alert.alert(t.cleanupReportError);
+        return;
+      }
+
+      const trimmedNote = note.trim();
+      if (kind === 'help' && !trimmedNote) {
+        Alert.alert(t.cleanupReportError, t.cleanupPlacementDescriptionRequired);
+        return;
+      }
+
+      const runCreate = async (reportPhotoPath: string | null) => {
+        setIsSubmitting(true);
+        try {
+          const userId = await getCurrentAuthUserId();
+          if (!userId) {
+            Alert.alert(t.cleanupReportError);
+            return;
+          }
+
+          const { spot, error, errorCode } = await createCleanupSpotAt(coord.latitude, coord.longitude, {
+            kind,
+            reportPhotoPath,
+            note: trimmedNote || t.cleanupReportMessage,
+          });
+          if (errorCode === 'active_limit') {
+            await handleActiveLimitError(userId);
+            return;
+          }
+          if (error || !spot) {
+            alertCleanupSaveError(t, errorCode, error);
+            return;
+          }
+          await finalizeCreatedSpot(spot);
+        } finally {
+          setIsSubmitting(false);
+        }
+      };
+
+      if (kind === 'help') {
+        Alert.alert(t.cleanupSpotHelpTitle, trimmedNote, [
+          { text: t.cleanupReportCancel, style: 'cancel' },
+          {
+            text: t.cleanupReportConfirm,
+            onPress: () => {
+              void runCreate(null);
+            },
+          },
+        ]);
         return;
       }
 
@@ -211,32 +297,21 @@ export function useCleanupSpotsMap({
                 const { spot, error, errorCode } = await createCleanupSpotAt(
                   coord.latitude,
                   coord.longitude,
-                  upload.path,
-                  t.cleanupReportMessage
+                  {
+                    kind: 'trash',
+                    reportPhotoPath: upload.path,
+                    note: trimmedNote || t.cleanupReportMessage,
+                  }
                 );
                 if (errorCode === 'active_limit') {
-                  const ownActive = await fetchOwnActiveCleanupSpots(userId);
-                  if (ownActive.length > 0) {
-                    setSpots((prev) => mergeSpotsById(prev, ownActive));
-                  }
-                  const limitBody = t.cleanupReportActiveLimitBody.replace(
-                    '{count}',
-                    String(ownActive.length > 0 ? ownActive.length : 3)
-                  );
-                  Alert.alert(t.cleanupReportActiveLimitTitle, limitBody);
+                  await handleActiveLimitError(userId);
                   return;
                 }
                 if (error || !spot) {
                   alertCleanupSaveError(t, errorCode, error);
                   return;
                 }
-                exitPlacementMode();
-                setSpots((prev) => mergeSpotsById(prev, [spot]));
-                setSelectedSpot(spot);
-                Alert.alert(t.cleanupSpotPendingReview, t.cleanupReportPendingSuccess);
-                if (mapRegion) {
-                  await refreshSpots(mapRegion);
-                }
+                await finalizeCreatedSpot(spot);
               } finally {
                 setIsSubmitting(false);
               }
@@ -245,7 +320,7 @@ export function useCleanupSpotsMap({
         },
       ]);
     },
-    [exitPlacementMode, mapRegion, refreshSpots, t]
+    [finalizeCreatedSpot, handleActiveLimitError, t]
   );
 
   const onMapPressPlacement = useCallback(
@@ -267,8 +342,8 @@ export function useCleanupSpotsMap({
       Alert.alert(t.cleanupPlacementPickFirst);
       return;
     }
-    submitPlacementAt(draftCoordinate);
-  }, [draftCoordinate, submitPlacementAt, t]);
+    submitPlacementAt(draftCoordinate, draftKind, draftNote);
+  }, [draftCoordinate, draftKind, draftNote, submitPlacementAt, t]);
 
   const onPressReportTrash = useCallback(() => {
     if (!location) {
@@ -287,6 +362,8 @@ export function useCleanupSpotsMap({
 
     setPlacementMode(true);
     setDraftCoordinate(null);
+    setDraftKind('trash');
+    setDraftNote('');
   }, [exitPlacementMode, location, placementMode, t]);
 
   const onPressSpot = useCallback(
@@ -303,6 +380,35 @@ export function useCleanupSpotsMap({
 
   const markSelectedCleaned = useCallback(() => {
     if (!selectedSpot) return;
+
+    if (selectedSpot.kind === 'help') {
+      Alert.alert(t.cleanupSpotMarkHelpedConfirm, t.cleanupSpotHelpRewardLaterHint, [
+        { text: t.no, style: 'cancel' },
+        {
+          text: t.yes,
+          onPress: () => {
+            void (async () => {
+              setIsSubmitting(true);
+              try {
+                const { ok, error: helpError } = await respondToHelpSpot(selectedSpot.id);
+                if (!ok) {
+                  alertCleanupSaveError(t, helpError?.includes('kind') ? 'schema_outdated' : null, helpError);
+                  return;
+                }
+                setSelectedSpot(null);
+                Alert.alert(t.cleanupSpotPendingCleanup, t.cleanupSpotHelpPendingHint);
+                if (mapRegion) {
+                  await refreshSpots(mapRegion);
+                }
+              } finally {
+                setIsSubmitting(false);
+              }
+            })();
+          },
+        },
+      ]);
+      return;
+    }
 
     Alert.alert(
       t.cleanupSpotMarkCleanedConfirm,
@@ -426,6 +532,10 @@ export function useCleanupSpotsMap({
     isCleanupSubmitting: isSubmitting,
     cleanupPlacementMode: placementMode,
     cleanupDraftCoordinate: draftCoordinate,
+    cleanupDraftKind: draftKind,
+    setCleanupDraftKind: setDraftKind,
+    cleanupDraftNote: draftNote,
+    setCleanupDraftNote: setDraftNote,
     cleanupPlacementRadiusM: CLEANUP_SPOT_PLACE_MAX_DISTANCE_M,
     onPressReportTrash,
     onMapPressPlacement,

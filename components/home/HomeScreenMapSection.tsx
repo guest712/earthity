@@ -1,15 +1,18 @@
-import React, { type RefObject, useMemo } from 'react';
+import React, { type RefObject, useCallback, useMemo } from 'react';
 import type { ImageRequireSource, ImageURISource } from 'react-native';
 import { Platform, ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import type MapView from 'react-native-maps';
 import type { MapPressEvent, Region } from 'react-native-maps';
 
+import type { CleanupSpotKind } from '../../features/cleanupSpots/cleanupSpot.types';
+import type { LocaleStrings } from '../../lib/i18n/locale-strings';
 import type { ARObject } from '../map/mapAR.types';
 import MapARSceneGate from '../map/MapARSceneGate';
 import WorldMap from '../map/WorldMap';
 import HomeMapControls from './HomeMapControls';
 import HomeResourceStrip, { type HomeResourceStripProps } from './HomeResourceStrip';
 import HomeMapLayer, { type HomeMapLayerProps } from './HomeMapLayer';
+import CleanupPlacementPanel from './CleanupPlacementPanel';
 import { homeScreenStyles as styles, HOME_MAP_CHROME_PADDING } from './homeScreen.styles';
 
 const HOME_MAP_HEIGHT_MIN = 284;
@@ -51,6 +54,11 @@ export type HomeScreenMapSectionProps = {
   cleanupPlacementMode: boolean;
   cleanupPlacementHint: string;
   cleanupDraftReady: boolean;
+  cleanupDraftKind: CleanupSpotKind;
+  cleanupDraftNote: string;
+  onChangeCleanupDraftKind: (kind: CleanupSpotKind) => void;
+  onChangeCleanupDraftNote: (note: string) => void;
+  placementT: LocaleStrings;
   onMapPressPlacement: (coord: { latitude: number; longitude: number }) => void;
   onConfirmPlacement: () => void;
   onCancelPlacement: () => void;
@@ -88,16 +96,24 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
     cleanupPlacementMode,
     cleanupPlacementHint,
     cleanupDraftReady,
+    cleanupDraftKind,
+    cleanupDraftNote,
+    onChangeCleanupDraftKind,
+    onChangeCleanupDraftNote,
+    placementT,
     onMapPressPlacement,
     onConfirmPlacement,
     onCancelPlacement,
   } = props;
 
-  const handleMapPress = (event: MapPressEvent) => {
-    if (!cleanupPlacementMode) return;
-    const { coordinate } = event.nativeEvent;
-    onMapPressPlacement(coordinate);
-  };
+  const handleMapPress = useCallback(
+    (event: MapPressEvent) => {
+      if (!cleanupPlacementMode) return;
+      const { coordinate } = event.nativeEvent;
+      onMapPressPlacement(coordinate);
+    },
+    [cleanupPlacementMode, onMapPressPlacement]
+  );
 
   const { height: windowHeight } = useWindowDimensions();
   const mapHeight = useMemo(() => {
@@ -105,19 +121,23 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
     return Math.min(HOME_MAP_HEIGHT_MAX, Math.max(HOME_MAP_HEIGHT_MIN, fromScreen));
   }, [windowHeight]);
 
-  const initialRegion = location
-    ? {
-        latitude: location.latitude,
-        longitude: location.longitude,
-        latitudeDelta: 0.02,
-        longitudeDelta: 0.02,
-      }
-    : {
-        latitude: 52.52,
-        longitude: 13.405,
-        latitudeDelta: 0.02,
-        longitudeDelta: 0.02,
-      };
+  const initialRegion = useMemo(
+    () =>
+      location
+        ? {
+            latitude: location.latitude,
+            longitude: location.longitude,
+            latitudeDelta: 0.02,
+            longitudeDelta: 0.02,
+          }
+        : {
+            latitude: 52.52,
+            longitude: 13.405,
+            latitudeDelta: 0.02,
+            longitudeDelta: 0.02,
+          },
+    [location?.latitude, location?.longitude]
+  );
 
   return (
     <>
@@ -160,15 +180,6 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
           <View style={styles.cleanupPlacementBanner} pointerEvents="box-none">
             <Text style={styles.cleanupPlacementBannerText}>{cleanupPlacementHint}</Text>
             <View style={styles.cleanupPlacementActions}>
-              {cleanupDraftReady ? (
-                <TouchableOpacity
-                  style={[styles.cleanupPlacementActionBtn, styles.cleanupPlacementConfirmBtn]}
-                  onPress={onConfirmPlacement}
-                  disabled={isCleanupSubmitting}
-                >
-                  <Text style={styles.cleanupPlacementConfirmText}>✓</Text>
-                </TouchableOpacity>
-              ) : null}
               <TouchableOpacity
                 style={styles.cleanupPlacementActionBtn}
                 onPress={onCancelPlacement}
@@ -178,6 +189,18 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
               </TouchableOpacity>
             </View>
           </View>
+        ) : null}
+        {cleanupPlacementMode && cleanupDraftReady ? (
+          <CleanupPlacementPanel
+            t={placementT}
+            kind={cleanupDraftKind}
+            note={cleanupDraftNote}
+            isSubmitting={isCleanupSubmitting}
+            onChangeKind={onChangeCleanupDraftKind}
+            onChangeNote={onChangeCleanupDraftNote}
+            onSubmit={onConfirmPlacement}
+            onCancel={onCancelPlacement}
+          />
         ) : null}
         {mapArObjects.length > 0 ? (
           <MapARSceneGate
@@ -198,7 +221,7 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
           disabled={isCleanupSubmitting}
           activeOpacity={0.85}
         >
-          <Text style={styles.cleanupReportBtnText}>🗑️</Text>
+          <Text style={styles.cleanupReportBtnText}>📍</Text>
         </TouchableOpacity>
         <View
           style={[styles.mapResourceOverlay, Platform.OS === 'android' && { elevation: 8 }]}
