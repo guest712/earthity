@@ -17,15 +17,15 @@
 
 **Приоритет спринта (3D отложен — сначала data/UI на 2D):**
 
-1. [ ] `stages[]` + индикатор стадии для одного вида (2D badge, popup, diary)
-2. [ ] Рост по `careDiary.interactions` (данные уже пишутся)
-3. [ ] Preload / MapAR — **после** появления GLB
-4. [ ] Подключить `resolveCreatureARAppearance` → `MapARScene` — **после GLB**
-5. [ ] Проверка на **native dev build**, сейв + облако dev
+1. [x] Индикатор «уровня связи» для всех видов (2D dots + progress + подсказка) в попапе и дневнике — `getCreatureCareStage`, `CreatureCareStage`
+2. [x] Рост по `careDiary.interactions` (данные пишутся; пороги `[0,1,3,6,10]`)
+3. [ ] Preload / MapAR — **после** появления GLB на стадию
+4. [x] `resolveCreatureARAppearance` подключён к AR-оверлею — `useHomeMapArObjects`
+5. [ ] Проверка на **native dev build**, сейв + облако dev (несколько циклов ухода)
 
-**Задел в коде:** `lib/shared/types.ts` (`ARModelStage`, `stages`), `lib/shared/game-engine.ts` (`resolveCreatureARAppearance`), `MapARScene`, `careDiary` в `EarthitySave`.
+**Задел в коде:** `lib/shared/types.ts` (`ARModelStage`, `stages`), `lib/shared/game-engine.ts` (`resolveCreatureARAppearance`, `getCreatureCareStage`), `components/home/CreatureCareStage.tsx`, `MapARScene`, `careDiary` в `EarthitySave`.
 
-**Не в этом спринте:** новые GLB на каждую стадию (можно позже), миграции Supabase, preview APK.
+**Не в этом спринте:** отдельные GLB на каждую стадию (опционально позже), миграции Supabase, preview APK.
 
 ---
 
@@ -91,21 +91,32 @@
 
 ---
 
-## Стадии существ (фаза 3) — в работе
+## Стадии существ (фаза 3) — в основном сделано
 
-**Цель:** уход (вода/корм) → рост `careDiary.interactions` → смена 3D-стадии на карте.
+**Цель:** уход (вода/корм) → рост `careDiary.interactions` → видимая стадия/связь.
 
-| # | Задача | Файлы |
+| # | Задача | Статус / файлы |
 |---|--------|--------|
-| 1 | AR-объекты для спавнов существ (не только игрок) | `index.tsx`, `HomeScreenMapSection`, `MapARScene`, `mapAR.types.ts` |
-| 2 | `stages[]` в `CREATURES` (MVP: scale-ступени одного GLB) | `features/creatures/creature.constants.ts` |
-| 3 | Индекс стадии из `careDiary` | `resolveCreatureARAppearance` — уже в `game-engine.ts`, **не подключён** |
-| 4 | 2D fallback если нет `stages`/`model` | `HomeMapLayer.tsx`, `creatureHasARModel` |
-| 5 | UI стадии | `CreaturePopup.tsx`, `diary.tsx`, i18n |
-| 6 | Сохранение / autosave | `careDiary` уже в `EarthitySave` |
-| 7 | Отдельные GLB на стадию | позже; не блокер MVP |
+| 1 | AR-объекты для спавнов существ (не только игрок) | [x] `useHomeMapArObjects`, `HomeScreenMapSection`, `MapARScene` |
+| 2 | `stages[]` в `CREATURES` (MVP: scale-ступени одного GLB) | [ ] данных пока нет; AR падает на `creature.model` |
+| 3 | Индекс стадии из `careDiary` | [x] `resolveCreatureARAppearance` подключён (`useHomeMapArObjects:79`) |
+| 4 | 2D «уровни связи» (работают без `stages`/`model`) | [x] `getCreatureCareStage`, `CreatureCareStage` |
+| 5 | UI стадии | [x] `CreaturePopup.tsx`, `diary.tsx`, i18n `careStage*` |
+| 6 | Сохранение / autosave | [x] `careDiary` в `EarthitySave` |
+| 7 | Отдельные GLB на стадию | [ ] позже; не блокер MVP |
 
-**Проверка:** native dev build, dev Supabase, несколько циклов «покормил → стадия выросла → перезапуск → сейв».
+**Осталось:** реальные `stages[]` (GLB-ступени) для AR; прогон цикла «покормил → уровень вырос → перезапуск → сейв» на native dev build.
+
+---
+
+## Экономика / магазин аватаров — сделано
+
+- [x] Вкладка **Магазин** (`shop.tsx`), листинги аватаров (`features/shop/`), стартовый выбор + разблокировка покупкой.
+- [x] Покупка за `dobri`: confirm → списание → unlock → «надеть сейчас / позже» (`useShopScreen`, `shop.logic`).
+- [x] Экипировка отражается в профиле и на карте (`save.avatar` → `userAvatarSource`).
+- [x] Статус «надет» в магазине: бейдж ✓, имя аватара, блок повторной экипировки.
+
+**Очередь:** новые категории товаров (рамки/титулы), баланс цен, другие стоки для `dobri`.
 
 ---
 
@@ -238,7 +249,7 @@
 - Рефакторинг главного экрана идёт **инкрементально**: сначала утилитарные хуки с минимальными зависимостями, затем связка с сохранением и UI-оркестрация.
 - Предупреждения lint **не мешают** продолжать разработку; большинство завязано на **3D / react-three-fiber** и разумно чистить при следующем заходе в AR-сцену (или точечно отключать правило для `*.tsx` с R3F).
 - Центр epic для множителя: **52.52, 13.405** (Berlin) — `cleanupSpot.constants.ts`.
-- **Стадии:** `resolveCreatureARAppearance` готов, но нигде не импортирован — первый шаг спринта.
+- **Стадии:** `resolveCreatureARAppearance` подключён к AR-оверлею; в 2D рост показан через «уровни связи» (`getCreatureCareStage`). Дальше — реальные GLB-ступени.
 - Пилот не блокирует локальную работу над AR/стадиями.
 
 ---
