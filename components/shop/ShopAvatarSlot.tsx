@@ -12,10 +12,17 @@ type Props = {
   listing: ShopListing;
   dobri: number;
   owned: boolean;
+  equipped?: boolean;
   onPress: () => void;
 };
 
-export default function ShopAvatarSlot({ listing, dobri, owned, onPress }: Props) {
+export default function ShopAvatarSlot({
+  listing,
+  dobri,
+  owned,
+  equipped = false,
+  onPress,
+}: Props) {
   const { t } = useTranslation();
   const avatar = getAvatarById(listing.avatarId);
   const label = AVATAR_LABELS[listing.avatarId] ?? listing.avatarId;
@@ -26,13 +33,14 @@ export default function ShopAvatarSlot({ listing, dobri, owned, onPress }: Props
       style={[
         styles.slot,
         owned ? styles.slotOwned : canAfford ? styles.slotAffordable : styles.slotLocked,
+        equipped && styles.slotEquipped,
       ]}
       onPress={onPress}
       activeOpacity={0.85}
       accessibilityRole="button"
       accessibilityLabel={`${label}, ${listing.priceDobri} ${t.dobriki}`}
     >
-      <View style={[styles.imageWrap, owned && styles.imageWrapOwned]}>
+      <View style={[styles.imageWrap, owned && styles.imageWrapOwned, equipped && styles.imageWrapEquipped]}>
         {avatar ? (
           <Image source={avatar.image} style={styles.image} />
         ) : (
@@ -43,9 +51,17 @@ export default function ShopAvatarSlot({ listing, dobri, owned, onPress }: Props
             <Text style={styles.lockText}>🔒</Text>
           </View>
         ) : null}
+        {equipped ? (
+          <View style={styles.equippedBadge}>
+            <Text style={styles.equippedCheck}>✓</Text>
+          </View>
+        ) : null}
       </View>
-      <Text style={styles.slotLabel} numberOfLines={1}>
-        {owned ? t.shopAvatarOwned : label}
+      <Text
+        style={[styles.slotLabel, equipped && styles.slotLabelEquipped]}
+        numberOfLines={1}
+      >
+        {equipped ? t.shopEquipped : label}
       </Text>
       {!owned ? (
         <Text style={[styles.price, canAfford ? styles.priceOk : styles.priceBad]}>
@@ -82,6 +98,11 @@ const styles = StyleSheet.create({
     borderColor: '#5aad6a',
     opacity: 0.75,
   },
+  slotEquipped: {
+    borderColor: '#e8c97a',
+    backgroundColor: '#161a0d',
+    opacity: 1,
+  },
   imageWrap: {
     width: 56,
     height: 56,
@@ -95,6 +116,27 @@ const styles = StyleSheet.create({
   },
   imageWrapOwned: {
     borderColor: '#5aad6a',
+  },
+  imageWrapEquipped: {
+    borderColor: '#e8c97a',
+  },
+  equippedBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#e8c97a',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#0c120c',
+  },
+  equippedCheck: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0c120c',
   },
   image: {
     width: 52,
@@ -121,6 +163,10 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.55)',
     marginTop: 8,
     textAlign: 'center',
+  },
+  slotLabelEquipped: {
+    color: '#e8c97a',
+    fontWeight: '700',
   },
   price: {
     fontSize: 12,

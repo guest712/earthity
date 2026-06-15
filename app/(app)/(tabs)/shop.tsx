@@ -9,7 +9,7 @@ import { useShopScreen } from '../../../lib/shop/useShopScreen';
 
 export default function ShopScreen() {
   const { t } = useTranslation();
-  const { dobri, unlockedAvatars, tryPurchase } = useShopScreen();
+  const { dobri, unlockedAvatars, equippedAvatar, tryPurchase } = useShopScreen();
   const avatarListings = SHOP_LISTINGS_BY_CATEGORY.avatars;
 
   return (
@@ -35,6 +35,7 @@ export default function ShopScreen() {
             listing={item}
             dobri={dobri}
             owned={unlockedAvatars.includes(item.avatarId)}
+            equipped={equippedAvatar === item.avatarId}
             onPress={() => tryPurchase(item)}
           />
         )}

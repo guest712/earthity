@@ -152,6 +152,8 @@ export interface LocaleStrings {
   shopPurchaseConfirmMessage: string;
   shopEquipNow: string;
   shopEquipLater: string;
+  shopEquipped: string;
+  shopAlreadyEquipped: string;
   shopYourDobri: string;
   craftTitle: string;
   craftSubtitle: string;

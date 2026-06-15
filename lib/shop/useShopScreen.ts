@@ -13,11 +13,13 @@ export function useShopScreen() {
   const { t } = useTranslation();
   const [dobri, setDobri] = useState(0);
   const [unlockedAvatars, setUnlockedAvatars] = useState<string[]>([]);
+  const [equippedAvatar, setEquippedAvatar] = useState<string | null>(null);
 
   const reloadShopState = useCallback(async () => {
     const save = await loadSave();
     setDobri(save.dobri);
     setUnlockedAvatars(save.unlockedAvatars);
+    setEquippedAvatar(save.avatar);
   }, []);
 
   useFocusEffect(
@@ -30,6 +32,7 @@ export function useShopScreen() {
     (avatarId: string) => {
       void updateSave({ avatar: avatarId })
         .then(() => {
+          setEquippedAvatar(avatarId);
           Alert.alert(t.shopEquipNow, AVATAR_LABELS[avatarId] ?? avatarId);
         })
         .catch((e) => {
@@ -67,6 +70,10 @@ export function useShopScreen() {
         const result = checkAvatarPurchase(save, listing);
 
         if (result === 'already_owned') {
+          if (listing.avatarId === equippedAvatar) {
+            Alert.alert(t.shopAlreadyEquipped);
+            return;
+          }
           Alert.alert(t.shopAvatarOwned, undefined, [
             { text: t.shopEquipLater, style: 'cancel' },
             { text: t.shopEquipNow, onPress: () => equipAvatar(listing.avatarId) },
@@ -95,8 +102,8 @@ export function useShopScreen() {
         console.warn('Shop purchase check error', e);
       });
     },
-    [completePurchase, equipAvatar, t]
+    [completePurchase, equipAvatar, equippedAvatar, t]
   );
 
-  return { dobri, unlockedAvatars, tryPurchase };
+  return { dobri, unlockedAvatars, equippedAvatar, tryPurchase };
 }
