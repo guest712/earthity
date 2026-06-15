@@ -106,6 +106,14 @@ export interface LocaleStrings {
   diaryCareTitle: string;
   diaryFirstSeen: string;
   diaryCareCount: string;
+  careStageLabel: string;
+  careStageToNext: string;
+  careStageMax: string;
+  careStageName0: string;
+  careStageName1: string;
+  careStageName2: string;
+  careStageName3: string;
+  careStageName4: string;
   onboardingNext: string;
   onboardingStart: string;
   onboardingSkip: string;

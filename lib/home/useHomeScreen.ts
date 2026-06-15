@@ -88,6 +88,7 @@ export type HomeScreenDevToolsViewModel = {
 export type HomeScreenCreatureViewModel = {
   selectedCreature: Creature;
   lang: LanguageCode;
+  careInteractions: number;
   waterLevel: number;
   feedCount: number;
   isFeeding: boolean;
@@ -703,6 +704,8 @@ export function useHomeScreen(): UseHomeScreenResult {
         ? {
             selectedCreature,
             lang,
+            careInteractions:
+              careDiary.find((e) => e.creatureId === selectedCreature.id)?.interactions ?? 0,
             waterLevel: resources.water,
             feedCount,
             isFeeding,
@@ -793,6 +796,7 @@ export function useHomeScreen(): UseHomeScreenResult {
     handleDevResetSave,
     playerArEnabled,
     selectedCreature,
+    careDiary,
     resources.water,
     feedCount,
     isFeeding,

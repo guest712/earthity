@@ -80,6 +80,7 @@ function HomeScreenInner() {
           t={t}
           selectedCreature={creature.selectedCreature}
           lang={creature.lang}
+          careInteractions={creature.careInteractions}
           waterLevel={creature.waterLevel}
           feedCount={creature.feedCount}
           isFeeding={creature.isFeeding}

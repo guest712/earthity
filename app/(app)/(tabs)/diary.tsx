@@ -5,6 +5,7 @@ import type { CareDiaryEntry, LanguageCode } from '../../../lib/shared/types';
 import { CREATURES } from '../../../features/creatures/creature.constants';
 import { useTranslation } from '../../../lib/i18n/useTranslation';
 import { formatTemplate } from '../../../lib/i18n/formatTemplate';
+import CreatureCareStage from '../../../components/home/CreatureCareStage';
 import { useFocusEffect } from '@react-navigation/native';
 
 function dateLocaleTag(lang: LanguageCode): string {
@@ -78,6 +79,8 @@ export default function DiaryScreen() {
               <Text style={{ color: '#8aab8a' }}>
                 {formatTemplate(t.diaryCareCount, { count: item.interactions })}
               </Text>
+
+              <CreatureCareStage t={t} interactions={item.interactions} compact />
             </View>
           );
         }}

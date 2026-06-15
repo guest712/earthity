@@ -4,11 +4,13 @@ import { MAX_FEED, MAX_WATER } from '../../features/resources/resource.constants
 import { Image, Text, TouchableOpacity, View, StyleSheet } from 'react-native';
 import Animated from 'react-native-reanimated';
 import type { LanguageCode, Creature } from '../../lib/shared/types';
+import CreatureCareStage from './CreatureCareStage';
 
 type Props = {
   selectedCreature: Creature;
   lang: LanguageCode;
   t: LocaleStrings;
+  careInteractions: number;
   waterLevel: number;
   feedCount: number;
   isFeeding: boolean;
@@ -23,6 +25,7 @@ export default function CreaturePopup({
   selectedCreature,
   lang,
   t,
+  careInteractions,
   waterLevel,
   feedCount,
   isFeeding,
@@ -64,6 +67,8 @@ export default function CreaturePopup({
 
       <Text style={styles.creatureName}>{selectedCreature.label[lang]}</Text>
       <Text style={styles.creatureReward}>+{selectedCreature.reward} 🪙</Text>
+
+      <CreatureCareStage t={t} interactions={careInteractions} />
 
       {waterLine ? <Text style={styles.waterText}>{waterLine}</Text> : null}
 

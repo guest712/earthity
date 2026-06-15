@@ -55,6 +55,53 @@ export function resolveCreatureARAppearance(
   return null;
 }
 
+/**
+ * Care/bond stages derived from `CareDiaryEntry.interactions` (per species).
+ * Universal for plants and animals — no GLB assets required, surfaced in 2D UI.
+ * Thresholds are the minimum interaction count to enter each stage.
+ */
+export const CARE_STAGE_THRESHOLDS = [0, 1, 3, 6, 10] as const;
+
+export type CareStageInfo = {
+  /** 0-based current stage index. */
+  index: number;
+  /** Total number of stages. */
+  total: number;
+  isMax: boolean;
+  /** Interactions remaining to reach the next stage (0 when max). */
+  toNext: number;
+  /** Progress within the current stage toward the next, 0..1 (1 when max). */
+  progress: number;
+};
+
+export function getCreatureCareStage(interactions: number): CareStageInfo {
+  const total = CARE_STAGE_THRESHOLDS.length;
+  const safe = Math.max(0, Math.floor(interactions));
+
+  let index = 0;
+  for (let i = 0; i < total; i++) {
+    if (safe >= CARE_STAGE_THRESHOLDS[i]) index = i;
+  }
+
+  const isMax = index === total - 1;
+  if (isMax) {
+    return { index, total, isMax, toNext: 0, progress: 1 };
+  }
+
+  const current = CARE_STAGE_THRESHOLDS[index];
+  const next = CARE_STAGE_THRESHOLDS[index + 1];
+  const span = next - current;
+  const into = safe - current;
+
+  return {
+    index,
+    total,
+    isMax,
+    toNext: next - safe,
+    progress: span > 0 ? Math.min(1, Math.max(0, into / span)) : 1,
+  };
+}
+
 export const DROP_INFO: Record<DropId, { emoji: string; label: Record<string, string> }> = {
   feather: { emoji: '🪶', label: { ru: 'Пёрышко',  en: 'Feather', de: 'Feder',        uk: 'Пір\'ячко', ar: 'ريشة'      } },
   wool:    { emoji: '🧶', label: { ru: 'Шерсть',   en: 'Wool',    de: 'Wolle',        uk: 'Вовна',     ar: 'صوف'       } },
