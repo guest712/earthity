@@ -3,7 +3,9 @@ import { useCallback, useMemo, type Dispatch, type SetStateAction } from 'react'
 import { useAuth } from '../auth/AuthContext';
 import { DEFAULT_AVATAR_ID } from '../../features/profile/avatar.constants';
 
-import type { CareDiaryEntry, CreatureMapSpawnsSave, EarthitySave, LanguageCode } from '../shared/types';
+import type { CareDiaryEntry, CreatureMapSpawnsSave, EarthitySave, LanguageCode, TutorialStepId } from '../shared/types';
+import type { WhiteFoxStorySave, RaccoonSitStorySave, BumblebeeStorySave, AnimonStorySave } from '../shared/storyQuest.types';
+import { scheduleStreakReminder } from '../notifications';
 import { useHomeSaveSync } from './useHomeSaveSync';
 import type { HomeAutosavePatch } from './useHomeSaveSync';
 
@@ -24,6 +26,12 @@ export type HomeScreenBootstrapSetters = {
   setAvatar: Dispatch<SetStateAction<string>>;
   setStreak: Dispatch<SetStateAction<number>>;
   setLastOpenDate: Dispatch<SetStateAction<string>>;
+  setTutorialSaveCompleted: Dispatch<SetStateAction<boolean>>;
+  setTutorialSaveStep: Dispatch<SetStateAction<TutorialStepId | null>>;
+  setWhiteFoxStory: Dispatch<SetStateAction<WhiteFoxStorySave>>;
+  setRaccoonSitStory: Dispatch<SetStateAction<RaccoonSitStorySave>>;
+  setBumblebeeStory: Dispatch<SetStateAction<BumblebeeStorySave>>;
+  setAnimonStory: Dispatch<SetStateAction<AnimonStorySave>>;
 };
 
 export type HomeAutosaveSnapshot = Omit<HomeAutosavePatch, 'lang'>;
@@ -65,6 +73,12 @@ export function useHomeScreenPersist({
     setAvatar,
     setStreak,
     setLastOpenDate,
+    setTutorialSaveCompleted,
+    setTutorialSaveStep,
+    setWhiteFoxStory,
+    setRaccoonSitStory,
+    setBumblebeeStory,
+    setAnimonStory,
   } = bootstrap;
 
   const onBootstrapSave = useCallback(
@@ -83,6 +97,12 @@ export function useHomeScreenPersist({
       setTotalDobri(save.totalDobri || save.dobri || 0);
       setCareDiary(save.careDiary || []);
       setAvatar(save.avatar || DEFAULT_AVATAR_ID);
+      setTutorialSaveCompleted(save.tutorialCompleted);
+      setTutorialSaveStep(save.tutorialStep);
+      setWhiteFoxStory(save.storyQuests.whiteFox);
+      setRaccoonSitStory(save.storyQuests.raccoonSit);
+      setBumblebeeStory(save.storyQuests.bumblebee);
+      setAnimonStory(save.storyQuests.animon);
 
       hydrateResourceRespawnUntil(save.resourceRespawnUntil);
       hydrateCreatureMapSpawns(save.creatureMapSpawns);
@@ -91,19 +111,25 @@ export function useHomeScreenPersist({
       const last = save.lastOpenDate || '';
       const yesterday = new Date(Date.now() - 86400000).toDateString();
 
+      let nextStreak = save.streak || 0;
       if (last === today) {
-        setStreak(save.streak || 0);
+        nextStreak = save.streak || 0;
       } else if (last === yesterday) {
-        setStreak((save.streak || 0) + 1);
+        nextStreak = (save.streak || 0) + 1;
       } else {
-        setStreak(1);
+        nextStreak = 1;
       }
-
+      setStreak(nextStreak);
       setLastOpenDate(today);
+
+      if (lang && nextStreak > 0) {
+        void scheduleStreakReminder(nextStreak, lang);
+      }
     },
     [
       hydrateCreatureMapSpawns,
       hydrateResourceRespawnUntil,
+      lang,
       setAvatar,
       setCareDiary,
       setCompleted,
@@ -118,6 +144,12 @@ export function useHomeScreenPersist({
       setStreak,
       setTestDeeds,
       setTotalDobri,
+      setTutorialSaveCompleted,
+      setTutorialSaveStep,
+      setWhiteFoxStory,
+      setRaccoonSitStory,
+      setBumblebeeStory,
+      setAnimonStory,
       setXp,
       setDobri,
     ]

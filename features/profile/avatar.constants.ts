@@ -13,7 +13,7 @@ export const STARTER_AVATAR_IDS = ['earthity', 'luna'] as const;
 export type StarterAvatarId = (typeof STARTER_AVATAR_IDS)[number];
 
 /** Paid avatars — unlocked via shop. */
-export const SHOP_AVATAR_IDS = ['lumi', 'earthity1'] as const;
+export const SHOP_AVATAR_IDS = ['lumi', 'earthity1', 'halley', 'vea', 'red_moon'] as const;
 
 export type ShopAvatarId = (typeof SHOP_AVATAR_IDS)[number];
 
@@ -22,6 +22,9 @@ export const AVATAR_LABELS: Record<string, string> = {
   luna: 'Luna',
   lumi: 'Lumi',
   earthity1: 'Earthity II',
+  halley: 'Halley',
+  vea: 'Vea',
+  red_moon: 'Red Moon',
 };
 
 export const AVATARS: AvatarOption[] = [
@@ -29,6 +32,9 @@ export const AVATARS: AvatarOption[] = [
   { id: 'luna', image: require('../../assets/images/avatars/loone.png') },
   { id: 'lumi', image: require('../../assets/images/avatars/lumi.png') },
   { id: 'earthity1', image: require('../../assets/images/avatars/earthity1.png') },
+  { id: 'halley', image: require('../../assets/images/avatars/halley.png') },
+  { id: 'vea', image: require('../../assets/images/avatars/vea.png') },
+  { id: 'red_moon', image: require('../../assets/images/avatars/red_moon.png') },
 ];
 
 export function getAvatarById(id: string): AvatarOption | undefined {

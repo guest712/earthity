@@ -1,6 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  activateConsumableBuff,
+  getBuffRemainingMs,
+  isBuffActive,
+  isConsumableItem,
+  purgeExpiredBuffs,
+} from '../crafting/consumables';
 import { loadSave, updateSave } from '../../lib/storage/storage';
-import type { CraftedItemId, DropId, TrashId } from '../../lib/shared/types';
+import type { ActiveBuffsSave, ConsumableBuffKind, CraftedItemId, DropId, TrashId } from '../../lib/shared/types';
 import type { Resources } from '../resources/resource.types';
 import {
   MAX_WATER,
@@ -26,6 +33,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
   const [resources, setResources] = useState<Resources>(EMPTY_RESOURCES);
   const [drops, setDrops] = useState<InventoryDrops>({});
   const [crafted, setCrafted] = useState<InventoryCrafted>({});
+  const [activeBuffs, setActiveBuffs] = useState<ActiveBuffsSave>({});
   const [isHydrated, setIsHydrated] = useState(false);
 
   useEffect(() => {
@@ -37,6 +45,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
         setResources(save.resources);
         setDrops(save.drops ?? {});
         setCrafted(save.crafted ?? {});
+        setActiveBuffs(purgeExpiredBuffs(save.activeBuffs ?? {}));
       } catch (e) {
         console.warn('Inventory load error', e);
       } finally {
@@ -58,6 +67,10 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
 
   const persistCrafted = useCallback((next: InventoryCrafted) => {
     void updateSave({ crafted: next });
+  }, []);
+
+  const persistActiveBuffs = useCallback((next: ActiveBuffsSave) => {
+    void updateSave({ activeBuffs: next });
   }, []);
 
   const addDrop = useCallback(
@@ -158,6 +171,82 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     [persistResources]
   );
 
+  const consumeCrafted = useCallback(
+    (id: CraftedItemId, amount = 1) => {
+      let consumed = false;
+      setCrafted((prev) => {
+        const have = prev[id] ?? 0;
+        if (have < amount) return prev;
+        consumed = true;
+        const nextCount = have - amount;
+        const next: InventoryCrafted = { ...prev };
+        if (nextCount <= 0) {
+          delete next[id];
+        } else {
+          next[id] = nextCount;
+        }
+        persistCrafted(next);
+        return next;
+      });
+      return consumed;
+    },
+    [persistCrafted]
+  );
+
+  const activateConsumable = useCallback(
+    (id: CraftedItemId) => {
+      if (!isConsumableItem(id)) {
+        return { ok: false as const, reason: 'not_consumable' as const };
+      }
+      const have = crafted[id] ?? 0;
+      if (have <= 0) {
+        return { ok: false as const, reason: 'not_owned' as const };
+      }
+      if (isBuffActive(activeBuffs, id)) {
+        return { ok: false as const, reason: 'already_active' as const };
+      }
+      const nextCrafted: InventoryCrafted = { ...crafted };
+      const nextCount = have - 1;
+      if (nextCount <= 0) {
+        delete nextCrafted[id];
+      } else {
+        nextCrafted[id] = nextCount;
+      }
+      const nextBuffs = activateConsumableBuff(activeBuffs, id);
+      setCrafted(nextCrafted);
+      setActiveBuffs(nextBuffs);
+      persistCrafted(nextCrafted);
+      persistActiveBuffs(nextBuffs);
+      return { ok: true as const };
+    },
+    [activeBuffs, crafted, persistActiveBuffs, persistCrafted]
+  );
+
+  const checkBuffActive = useCallback(
+    (kind: ConsumableBuffKind) => isBuffActive(activeBuffs, kind),
+    [activeBuffs]
+  );
+
+  const checkBuffRemainingMs = useCallback(
+    (kind: ConsumableBuffKind) => getBuffRemainingMs(activeBuffs, kind),
+    [activeBuffs]
+  );
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    const id = setInterval(() => {
+      setActiveBuffs((prev) => {
+        const next = purgeExpiredBuffs(prev);
+        if (next === prev || JSON.stringify(next) === JSON.stringify(prev)) {
+          return prev;
+        }
+        persistActiveBuffs(next);
+        return next;
+      });
+    }, 30_000);
+    return () => clearInterval(id);
+  }, [isHydrated, persistActiveBuffs]);
+
   const addCrafted = useCallback(
     (id: CraftedItemId, amount = 1) => {
       setCrafted((prev) => {
@@ -188,6 +277,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       setResources(save.resources);
       setDrops(save.drops ?? {});
       setCrafted(save.crafted ?? {});
+      setActiveBuffs(purgeExpiredBuffs(save.activeBuffs ?? {}));
     } catch (e) {
       console.warn('Inventory reload error', e);
     }
@@ -198,6 +288,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       resources,
       drops,
       crafted,
+      activeBuffs,
       isHydrated,
       addDrop,
       consumeFeed,
@@ -208,6 +299,10 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       setTrash,
       refillWater,
       addCrafted,
+      consumeCrafted,
+      activateConsumable,
+      isBuffActive: checkBuffActive,
+      getBuffRemainingMs: checkBuffRemainingMs,
       getDropCount,
       getCraftedCount,
       reload,
@@ -216,6 +311,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       resources,
       drops,
       crafted,
+      activeBuffs,
       isHydrated,
       addDrop,
       consumeFeed,
@@ -226,6 +322,10 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       setTrash,
       refillWater,
       addCrafted,
+      consumeCrafted,
+      activateConsumable,
+      checkBuffActive,
+      checkBuffRemainingMs,
       getDropCount,
       getCraftedCount,
       reload,

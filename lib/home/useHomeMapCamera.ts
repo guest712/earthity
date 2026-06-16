@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import type MapView from 'react-native-maps';
 
+import {
+  MAP_DEFAULT_LATITUDE_DELTA,
+  MAP_ZOOM_2D,
+  MAP_ZOOM_3D,
+  mapRegionForCoordinate,
+} from '../map/mapCameraConstants';
 import { MAP_TILT_PITCH_DEG } from '../map/mapTiltConstants';
 
 const TILT_OFFSET_M = 120;
@@ -33,6 +39,11 @@ type Params = {
   autoCompass3DEnabled: boolean;
 };
 
+type CameraOptions = {
+  immediate?: boolean;
+  modeSwitch?: boolean;
+};
+
 export function useHomeMapCamera({
   mapRef,
   location,
@@ -42,6 +53,8 @@ export function useHomeMapCamera({
   autoCompass3DEnabled,
 }: Params) {
   const lastMapCameraModeRef = useRef<MapMode | null>(null);
+  const hasCenteredOnPlayerRef = useRef(false);
+  const mapReadyRef = useRef(false);
   /** Current map camera bearing (deg, clockwise from north). Overlay yaw is relative to this. */
   const mapCameraHeadingRef = useRef(0);
 
@@ -56,46 +69,75 @@ export function useHomeMapCamera({
     }
   }, [mapRef]);
 
+  const applyCameraToPlayer = useCallback(
+    ({ immediate = false, modeSwitch = false }: CameraOptions = {}) => {
+      if (!location || !mapRef.current) return false;
+
+      const duration = immediate ? 0 : modeSwitch ? 700 : 300;
+      const bear = heading ?? 0;
+      const heading2D = autoCompass2DEnabled ? bear : 0;
+      const heading3D = autoCompass3DEnabled ? bear : 0;
+
+      if (mapMode === '3D_Tilt') {
+        const center = offsetCenterForTilt(location.latitude, location.longitude, bear);
+        mapCameraHeadingRef.current = heading3D;
+        mapRef.current.animateCamera(
+          {
+            center,
+            pitch: MAP_TILT_PITCH_DEG,
+            heading: heading3D,
+            zoom: MAP_ZOOM_3D,
+          },
+          { duration }
+        );
+      } else {
+        mapCameraHeadingRef.current = heading2D;
+        mapRef.current.animateCamera(
+          {
+            center: { latitude: location.latitude, longitude: location.longitude },
+            pitch: 0,
+            heading: heading2D,
+            zoom: MAP_ZOOM_2D,
+          },
+          { duration }
+        );
+      }
+
+      return true;
+    },
+    [mapRef, location, heading, mapMode, autoCompass2DEnabled, autoCompass3DEnabled]
+  );
+
+  const notifyMapReady = useCallback(() => {
+    mapReadyRef.current = true;
+    if (!location || hasCenteredOnPlayerRef.current) return;
+    if (applyCameraToPlayer({ immediate: true })) {
+      hasCenteredOnPlayerRef.current = true;
+      lastMapCameraModeRef.current = mapMode;
+    }
+  }, [applyCameraToPlayer, location, mapMode]);
+
   useEffect(() => {
-    if (!location) return;
+    if (!location || !mapReadyRef.current) return;
+
+    if (!hasCenteredOnPlayerRef.current) {
+      if (applyCameraToPlayer({ immediate: true })) {
+        hasCenteredOnPlayerRef.current = true;
+        lastMapCameraModeRef.current = mapMode;
+      }
+      return;
+    }
 
     const prevMode = lastMapCameraModeRef.current;
     const modeChanged = prevMode !== mapMode;
     if (prevMode !== null && !modeChanged) {
       return;
     }
+
     const isSwitching = prevMode !== null && prevMode !== mapMode;
     lastMapCameraModeRef.current = mapMode;
-
-    const bear = heading ?? 0;
-    const heading2D = autoCompass2DEnabled ? bear : 0;
-    const heading3D = autoCompass3DEnabled ? bear : 0;
-
-    if (mapMode === '3D_Tilt') {
-      const center = offsetCenterForTilt(location.latitude, location.longitude, bear);
-      mapCameraHeadingRef.current = heading3D;
-      mapRef.current?.animateCamera(
-        {
-          center,
-          pitch: MAP_TILT_PITCH_DEG,
-          heading: heading3D,
-          zoom: 18,
-        },
-        { duration: isSwitching ? 700 : 300 }
-      );
-    } else {
-      mapCameraHeadingRef.current = heading2D;
-      mapRef.current?.animateCamera(
-        {
-          center: { latitude: location.latitude, longitude: location.longitude },
-          pitch: 0,
-          heading: heading2D,
-          zoom: 17,
-        },
-        { duration: isSwitching ? 700 : 300 }
-      );
-    }
-  }, [mapRef, location, heading, mapMode, autoCompass2DEnabled, autoCompass3DEnabled]);
+    applyCameraToPlayer({ modeSwitch: isSwitching });
+  }, [applyCameraToPlayer, location, mapMode]);
 
   useEffect(() => {
     if (!mapRef.current || heading == null) return;
@@ -127,33 +169,18 @@ export function useHomeMapCamera({
   }, [mapRef, heading, mapMode, autoCompass2DEnabled, autoCompass3DEnabled]);
 
   const recenterOnUser = useCallback(() => {
-    if (!location) return;
+    applyCameraToPlayer({ immediate: false });
+  }, [applyCameraToPlayer]);
 
-    if (mapMode === '3D_Tilt') {
-      const bear = autoCompass3DEnabled ? (heading ?? 0) : 0;
-      const center = offsetCenterForTilt(location.latitude, location.longitude, bear);
-      mapCameraHeadingRef.current = bear;
-      mapRef.current?.animateCamera(
-        {
-          center,
-          pitch: MAP_TILT_PITCH_DEG,
-          heading: bear,
-          zoom: 18,
-        },
-        { duration: 400 }
-      );
-    } else {
-      mapRef.current?.animateToRegion(
-        {
-          latitude: location.latitude,
-          longitude: location.longitude,
-          latitudeDelta: 0.02,
-          longitudeDelta: 0.02,
-        },
-        250
-      );
-    }
-  }, [mapRef, location, heading, mapMode, autoCompass3DEnabled]);
-
-  return { recenterOnUser, mapCameraHeadingRef, syncMapCameraHeading };
+  return {
+    recenterOnUser,
+    mapCameraHeadingRef,
+    syncMapCameraHeading,
+    notifyMapReady,
+    mapRegionForPlayer: location
+      ? mapRegionForCoordinate(location.latitude, location.longitude)
+      : null,
+  };
 }
+
+export { MAP_DEFAULT_LATITUDE_DELTA, mapRegionForCoordinate };

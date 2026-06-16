@@ -105,4 +105,49 @@ export const CRAFT_RECIPES: CraftRecipe[] = [
     },
     cost: [{ type: 'glass', amount: 4 }],
   },
+  {
+    id: 'galleys_tail',
+    emoji: '🌠',
+    label: {
+      ru: 'Хвост Галлеи',
+      de: 'Schweif der Galley',
+      uk: 'Хвіст Галлеї',
+      ar: 'ذيل المجرة',
+      en: "Galley's tail",
+    },
+    description: {
+      ru: '15 мин: сбор ресурсов и корма без дистанции.',
+      de: '15 Min: Ressourcen und Futter ohne Distanz.',
+      uk: '15 хв: збір ресурсів і корму без дистанції.',
+      ar: '15 د: جمع الموارد والعلف بلا مسافة.',
+      en: '15 min: collect resources and feed without distance.',
+    },
+    cost: [
+      { type: 'plastic', amount: 3 },
+      { type: 'paper', amount: 2 },
+      { type: 'glass', amount: 1 },
+    ],
+  },
+  {
+    id: 'flora_drone',
+    emoji: '🛸',
+    label: {
+      ru: 'Дрон Флоры',
+      de: 'Flora-Drohne',
+      uk: 'Дрон Флори',
+      ar: 'طائرة فلورا',
+      en: 'Flora drone',
+    },
+    description: {
+      ru: '15 мин: уход за существами без дистанции.',
+      de: '15 Min: Kreaturenpflege ohne Distanz.',
+      uk: '15 хв: догляд за істотами без дистанції.',
+      ar: '15 د: رعاية المخلوقات بلا مسافة.',
+      en: '15 min: creature care without distance.',
+    },
+    cost: [
+      { type: 'bio', amount: 5 },
+      { type: 'paper', amount: 3 },
+    ],
+  },
 ];

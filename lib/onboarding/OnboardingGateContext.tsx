@@ -14,6 +14,8 @@ import { loadSave } from '../storage/storage';
 type OnboardingGateContextValue = {
   onboarded: boolean;
   setOnboarded: Dispatch<SetStateAction<boolean>>;
+  tutorialCompleted: boolean;
+  setTutorialCompleted: Dispatch<SetStateAction<boolean>>;
   refreshFromSave: () => Promise<void>;
 };
 
@@ -21,10 +23,12 @@ const OnboardingGateContext = createContext<OnboardingGateContextValue | undefin
 
 export function OnboardingGateProvider({ children }: { children: React.ReactNode }) {
   const [onboarded, setOnboarded] = useState(false);
+  const [tutorialCompleted, setTutorialCompleted] = useState(true);
 
   const refreshFromSave = useCallback(async () => {
     const save = await loadSave();
     setOnboarded(save.onboarded);
+    setTutorialCompleted(save.tutorialCompleted);
   }, []);
 
   useEffect(() => {
@@ -32,8 +36,8 @@ export function OnboardingGateProvider({ children }: { children: React.ReactNode
   }, [refreshFromSave]);
 
   const value = useMemo(
-    () => ({ onboarded, setOnboarded, refreshFromSave }),
-    [onboarded, refreshFromSave]
+    () => ({ onboarded, setOnboarded, tutorialCompleted, setTutorialCompleted, refreshFromSave }),
+    [onboarded, tutorialCompleted, refreshFromSave]
   );
 
   return (

@@ -6,9 +6,10 @@ import { ITEM_CATEGORY, INVENTORY_CATEGORIES } from '../../../features/inventory
 import type { InventoryCategory, InventoryItemId } from '../../../features/inventory/inventory.types';
 import { DROP_INFO } from '../../../lib/shared/game-engine';
 import { CRAFT_RECIPES } from '../../../features/crafting/craft.constants';
-import type { DropId } from '../../../lib/shared/types';
+import { isConsumableItem } from '../../../features/crafting/consumables';
+import type { CraftedItemId, DropId } from '../../../lib/shared/types';
 import { useMemo, useState } from 'react';
-import { FlatList, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const TOTAL_SLOTS = 12;
@@ -26,7 +27,7 @@ type InventorySlotItem = {
 
 export default function InventoryScreen() {
   const { t, lang } = useTranslation();
-  const { resources, drops, crafted } = useInventory();
+  const { resources, drops, crafted, activateConsumable } = useInventory();
   const [category, setCategory] = useState<InventoryCategory>('resources');
 
   const categoryLabel: Record<InventoryCategory, string> = {
@@ -109,6 +110,16 @@ export default function InventoryScreen() {
 
   const slots = Array.from({ length: TOTAL_SLOTS }, (_, i) => visibleItems[i] || null);
 
+  const handleItemPress = (item: InventorySlotItem) => {
+    if (!isConsumableItem(item.id as CraftedItemId)) return;
+    const result = activateConsumable(item.id as CraftedItemId);
+    if (result.ok) {
+      Alert.alert(t.consumableActivated);
+    } else if (result.reason === 'already_active') {
+      Alert.alert(t.consumableAlreadyActive);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
@@ -139,7 +150,11 @@ export default function InventoryScreen() {
         extraData={lang}
         contentContainerStyle={styles.grid}
         renderItem={({ item }) => (
-          <View style={[styles.slot, item && styles.slotFilled]}>
+          <TouchableOpacity
+            style={[styles.slot, item && styles.slotFilled]}
+            disabled={!item || !isConsumableItem(item.id as CraftedItemId)}
+            onPress={() => item && handleItemPress(item)}
+          >
             {item ? (
               <>
                 {item.image ? (
@@ -161,7 +176,7 @@ export default function InventoryScreen() {
                 )}
               </>
             ) : null}
-          </View>
+          </TouchableOpacity>
         )}
       />
     </SafeAreaView>

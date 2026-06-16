@@ -376,7 +376,8 @@ export function generateCreatureSpawnsSpread(params: {
       const latOffset = metersToLatitude(dy);
       const lonOffset = metersToLongitude(dx, baseLatitude);
 
-      const candidateCreatureId = creatureIds[(i + attempt) % creatureIds.length];
+      const candidateCreatureId =
+        creatureIds[Math.floor(Math.random() * creatureIds.length)];
       const candidate: SpawnedCreature = {
         spawnId: `${candidateCreatureId}_${now}_${i}_${attempt}_${Math.floor(Math.random() * 100000)}`,
         creatureId: candidateCreatureId,

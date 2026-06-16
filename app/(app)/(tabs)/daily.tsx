@@ -14,14 +14,74 @@ import { useTranslation } from '../../../lib/i18n/useTranslation';
 import { formatTemplate } from '../../../lib/i18n/formatTemplate';
 import { useDailyQuests } from '../../../features/dailyQuests/dailyQuests.context';
 import { getDailyQuestTemplate } from '../../../lib/shared/daily-engine';
+import { getWeeklyQuestTemplate } from '../../../lib/shared/weekly-engine';
 import { updateSave } from '../../../lib/storage/storage';
-import type { DailyQuestKind } from '../../../lib/shared/types';
+import type { ActiveDailyQuest, DailyQuestKind, LanguageCode } from '../../../lib/shared/types';
+
+type QuestRowProps = {
+  quest: ActiveDailyQuest;
+  emoji: string;
+  title: string;
+  isMeters: boolean;
+  claimLabel: string;
+  claimedLabel: string;
+  onClaim: () => void;
+};
+
+function QuestRow({
+  quest,
+  emoji,
+  title,
+  isMeters,
+  claimLabel,
+  claimedLabel,
+  onClaim,
+}: QuestRowProps) {
+  const done = quest.progress >= quest.target;
+  const claimable = done && !quest.claimed;
+
+  return (
+    <View
+      style={[
+        styles.card,
+        claimable ? styles.cardClaimable : quest.claimed ? styles.cardClaimed : styles.cardActive,
+      ]}
+    >
+      <View style={styles.cardTop}>
+        <Text style={styles.emoji}>{emoji}</Text>
+        <View style={styles.cardInfo}>
+          <Text style={styles.cardTitle}>{title}</Text>
+          <Text style={styles.reward}>
+            +{quest.rewardDobri} 🪙   +{quest.rewardXp} ✨
+          </Text>
+        </View>
+      </View>
+
+      <DailyProgressBar
+        progress={quest.progress}
+        target={quest.target}
+        unit={isMeters ? ' m' : undefined}
+      />
+
+      <TouchableOpacity
+        style={[styles.button, !claimable && styles.buttonDisabled, quest.claimed && styles.buttonClaimed]}
+        onPress={onClaim}
+        disabled={!claimable}
+      >
+        <Text style={[styles.buttonText, !claimable && styles.buttonTextDisabled]}>
+          {quest.claimed ? claimedLabel : claimLabel}
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
 
 export default function DailyScreen() {
   const { t, lang } = useTranslation();
-  const { state, claim } = useDailyQuests();
+  const { state, weeklyState, claim, claimWeekly } = useDailyQuests();
+  const resolvedLang = (lang ?? 'en') as LanguageCode;
 
-  const enriched = useMemo(
+  const dailyRows = useMemo(
     () =>
       state.quests
         .map((q) => {
@@ -32,8 +92,18 @@ export default function DailyScreen() {
     [state]
   );
 
-  const handleClaim = async (kind: DailyQuestKind) => {
-    const result = claim(kind);
+  const weeklyRows = useMemo(
+    () =>
+      weeklyState.quests
+        .map((q) => {
+          const tpl = getWeeklyQuestTemplate(q.kind);
+          return tpl ? { quest: q, tpl } : null;
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null),
+    [weeklyState]
+  );
+
+  const grantReward = async (result: ReturnType<typeof claim>) => {
     if (!result.ok) return;
     await updateSave((current) => ({
       dobri: current.dobri + result.rewardDobri,
@@ -48,71 +118,58 @@ export default function DailyScreen() {
     );
   };
 
+  const handleDailyClaim = async (kind: DailyQuestKind) => {
+    await grantReward(claim(kind));
+  };
+
+  const handleWeeklyClaim = async (kind: DailyQuestKind) => {
+    await grantReward(claimWeekly(kind));
+  };
+
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>{t.dailyTitle}</Text>
-        <Text style={styles.subtitle}>{t.dailySubtitle}</Text>
-        <Text style={styles.hint}>{t.dailyResetsToday}</Text>
-      </View>
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <View style={styles.header}>
+          <Text style={styles.title}>{t.weeklyTitle}</Text>
+          <Text style={styles.subtitle}>{t.weeklySubtitle}</Text>
+          <Text style={styles.hint}>{t.weeklyResetsMonday}</Text>
+        </View>
 
-      <ScrollView contentContainerStyle={styles.list}>
-        {enriched.map(({ quest, tpl }) => {
-          const done = quest.progress >= quest.target;
-          const claimable = done && !quest.claimed;
-          const isMeters = quest.kind === 'walk_meters';
+        <View style={styles.list}>
+          {weeklyRows.map(({ quest, tpl }) => (
+            <QuestRow
+              key={`w-${quest.kind}`}
+              quest={quest}
+              emoji={tpl.emoji}
+              title={tpl.label[resolvedLang] ?? tpl.label.en}
+              isMeters={quest.kind === 'walk_meters'}
+              claimLabel={t.dailyClaim}
+              claimedLabel={t.dailyClaimed}
+              onClaim={() => void handleWeeklyClaim(quest.kind)}
+            />
+          ))}
+        </View>
 
-          return (
-            <View
-              key={quest.kind}
-              style={[
-                styles.card,
-                claimable
-                  ? styles.cardClaimable
-                  : quest.claimed
-                  ? styles.cardClaimed
-                  : styles.cardActive,
-              ]}
-            >
-              <View style={styles.cardTop}>
-                <Text style={styles.emoji}>{tpl.emoji}</Text>
-                <View style={styles.cardInfo}>
-                  <Text style={styles.cardTitle}>
-                    {tpl.label[lang] ?? tpl.label.en}
-                  </Text>
-                  <Text style={styles.reward}>
-                    +{quest.rewardDobri} 🪙   +{quest.rewardXp} ✨
-                  </Text>
-                </View>
-              </View>
+        <View style={[styles.header, styles.headerSpaced]}>
+          <Text style={styles.title}>{t.dailyTitle}</Text>
+          <Text style={styles.subtitle}>{t.dailySubtitle}</Text>
+          <Text style={styles.hint}>{t.dailyResetsToday}</Text>
+        </View>
 
-              <DailyProgressBar
-                progress={quest.progress}
-                target={quest.target}
-                unit={isMeters ? ' m' : undefined}
-              />
-
-              <TouchableOpacity
-                style={[
-                  styles.button,
-                  !claimable && styles.buttonDisabled,
-                  quest.claimed && styles.buttonClaimed,
-                ]}
-                onPress={() => handleClaim(quest.kind)}
-                disabled={!claimable}
-              >
-                <Text
-                  style={[
-                    styles.buttonText,
-                    !claimable && styles.buttonTextDisabled,
-                  ]}
-                >
-                  {quest.claimed ? t.dailyClaimed : t.dailyClaim}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          );
-        })}
+        <View style={styles.list}>
+          {dailyRows.map(({ quest, tpl }) => (
+            <QuestRow
+              key={`d-${quest.kind}`}
+              quest={quest}
+              emoji={tpl.emoji}
+              title={tpl.label[resolvedLang] ?? tpl.label.en}
+              isMeters={quest.kind === 'walk_meters'}
+              claimLabel={t.dailyClaim}
+              claimedLabel={t.dailyClaimed}
+              onClaim={() => void handleDailyClaim(quest.kind)}
+            />
+          ))}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -120,7 +177,9 @@ export default function DailyScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#0c120c' },
+  scroll: { paddingBottom: 40 },
   header: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 12 },
+  headerSpaced: { paddingTop: 8, borderTopWidth: 1, borderTopColor: '#1e3020', marginTop: 8 },
   title: { fontSize: 22, color: '#e8e4d8', letterSpacing: 0.5 },
   subtitle: {
     fontSize: 13,
@@ -132,7 +191,7 @@ const styles = StyleSheet.create({
     color: 'rgba(232,228,216,0.4)',
     marginTop: 6,
   },
-  list: { padding: 16, gap: 12, paddingBottom: 40 },
+  list: { padding: 16, gap: 12 },
   card: {
     borderRadius: 14,
     borderWidth: 1,

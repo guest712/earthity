@@ -29,6 +29,9 @@ import { MAP_3D_OVERLAY_ENABLED } from '../../lib/dev/map3dRuntime';
 import { getSoftGreenBeltPolygon } from '../../lib/map/softGreenBelt';
 import CreatureMapMarker from '../map/CreatureMapMarker';
 import CleanupSpotMapMarker from './CleanupSpotMapMarker';
+import TutorialTrashMapMarker from '../tutorial/TutorialTrashMapMarker';
+import WhiteFoxStoryMarker from '../story/WhiteFoxStoryMarker';
+import StoryPartMapMarker from '../story/StoryPartMapMarker';
 
 type TrashKind = 'plastic' | 'glass' | 'paper' | 'bio';
 
@@ -39,7 +42,8 @@ export type HomeMapLayerProps = {
   filteredQuests: Quest[];
   activeSpawns: SpawnedCreature[];
   selectedSpawn: SpawnedCreature | null;
-  devBypassDistance: boolean;
+  resourceDistanceBypass: boolean;
+  creatureCareDistanceBypass: boolean;
   resourcesWater: number;
   feedCount: number;
   plastic: number;
@@ -63,6 +67,23 @@ export type HomeMapLayerProps = {
   cleanupDraftKind?: CleanupSpotKind;
   /** Spawn ids with GLB in `MapARScene` (3D tilt only) — hide 2D sprite, keep tap hitbox. */
   arCreatureSpawnIds?: readonly string[];
+  tutorialMapHandlers?: {
+    shouldBlockNonTutorialMapInteractions: boolean;
+    allowFeedSpotsOnly?: boolean;
+    showTutorialTrash: boolean;
+    tutorialTrashCoordinate: { latitude: number; longitude: number } | null;
+    onTutorialTrashPress: () => void;
+  } | null;
+  storyQuestLayer?: {
+    storyMarkers: Array<{
+      spawn: SpawnedCreature;
+      image: unknown;
+      variant?: 'white_fox_glow';
+      onPress: () => void;
+    }>;
+    partPickups: { partId: string; latitude: number; longitude: number }[];
+    onStoryPartPress: (partId: string) => void;
+  } | null;
 };
 
 const DEFAULT_LAT = 52.52;
@@ -79,7 +100,8 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
     filteredQuests,
     activeSpawns,
     selectedSpawn,
-    devBypassDistance,
+    resourceDistanceBypass,
+    creatureCareDistanceBypass,
     resourcesWater,
     feedCount,
     plastic,
@@ -102,10 +124,15 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
     cleanupDraftCoordinate,
     cleanupDraftKind = 'trash',
     arCreatureSpawnIds = [],
+    tutorialMapHandlers = null,
+    storyQuestLayer = null,
   } = props;
 
   const lat0 = location?.latitude ?? DEFAULT_LAT;
   const lng0 = location?.longitude ?? DEFAULT_LNG;
+  const blockExtraMapInteractions = tutorialMapHandlers?.shouldBlockNonTutorialMapInteractions ?? false;
+  const allowFeedSpotsOnly = tutorialMapHandlers?.allowFeedSpotsOnly ?? false;
+  const blockNonFeedResources = blockExtraMapInteractions && !allowFeedSpotsOnly;
 
   const softGreenBelt = useMemo(
     () => (SHOW_SOFT_GREEN_ZONE_POLYGON ? getSoftGreenBeltPolygon({ latitude: lat0, longitude: lng0 }) : null),
@@ -145,6 +172,7 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
       ) : null}
 
       {cleanupSpots.map((spot) => {
+        if (blockNonFeedResources) return null;
         const selected = selectedCleanupSpotId === spot.id;
         const multLabel = displayRewardMultiplier(spot.rewardMultiplier);
         const epicTitle =
@@ -173,6 +201,38 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
       })}
 
 
+      {storyQuestLayer?.storyMarkers.map((marker) =>
+        marker.variant === 'white_fox_glow' ? (
+          <WhiteFoxStoryMarker
+            key={marker.spawn.spawnId}
+            coordinate={{
+              latitude: marker.spawn.latitude,
+              longitude: marker.spawn.longitude,
+            }}
+            image={marker.image as never}
+            onPress={marker.onPress}
+          />
+        ) : (
+          <CreatureMapMarker
+            key={marker.spawn.spawnId}
+            coordinate={{
+              latitude: marker.spawn.latitude,
+              longitude: marker.spawn.longitude,
+            }}
+            image={marker.image as never}
+            onPress={marker.onPress}
+          />
+        )
+      )}
+
+      {storyQuestLayer?.partPickups.map((part) => (
+        <StoryPartMapMarker
+          key={part.partId}
+          coordinate={{ latitude: part.latitude, longitude: part.longitude }}
+          onPress={() => storyQuestLayer.onStoryPartPress(part.partId)}
+        />
+      ))}
+
       {/* Outdoor map quests: cleanup_spots only (ghost static quests removed). */}
       {activeSpawns.map((spawn) => {
         const creature = CREATURES.find((c) => c.id === spawn.creatureId);
@@ -184,7 +244,7 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
           ? getDistance(location.latitude, location.longitude, spawn.latitude, spawn.longitude)
           : 999;
 
-        const isClose = devBypassDistance || dist <= interactRadiusM;
+        const isClose = creatureCareDistanceBypass || dist <= interactRadiusM;
 
         const useArMarker =
           MAP_3D_OVERLAY_ENABLED && arCreatureSpawnIds.includes(spawn.spawnId);
@@ -220,7 +280,7 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
       })}
 
       {WATER_SPOTS.map((spot, i) => {
-        if (!isResourceSpotActive(spot.id)) return null;
+        if (blockNonFeedResources || !isResourceSpotActive(spot.id)) return null;
         return (
           <Marker
             key={spot.id}
@@ -237,7 +297,7 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
                 ? getDistance(location.latitude, location.longitude, spotLat, spotLng)
                 : 999;
 
-              if (!devBypassDistance && dist > RESOURCE_INTERACTION_DISTANCE) {
+              if (!resourceDistanceBypass && dist > RESOURCE_INTERACTION_DISTANCE) {
                 alert(t.alertTooFarWater);
                 return;
               }
@@ -260,7 +320,7 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
       })}
 
       {FEED_SPOTS.map((spot, i) => {
-        if (!isResourceSpotActive(spot.id)) return null;
+        if (blockNonFeedResources || !isResourceSpotActive(spot.id)) return null;
         return (
           <Marker
             key={spot.id}
@@ -277,7 +337,7 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
                 ? getDistance(location.latitude, location.longitude, spotLat, spotLng)
                 : 999;
 
-              if (!devBypassDistance && dist > RESOURCE_INTERACTION_DISTANCE) {
+              if (!resourceDistanceBypass && dist > RESOURCE_INTERACTION_DISTANCE) {
                 alert(t.alertTooFarFeed);
                 return;
               }
@@ -305,7 +365,7 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
       })}
 
       {TRASH_SPOTS.map((spot, i) => {
-        if (!isResourceSpotActive(spot.id)) return null;
+        if (blockNonFeedResources || !isResourceSpotActive(spot.id)) return null;
         return (
           <Marker
             key={spot.id}
@@ -322,7 +382,7 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
                 ? getDistance(location.latitude, location.longitude, spotLat, spotLng)
                 : 999;
 
-              if (!devBypassDistance && dist > RESOURCE_INTERACTION_DISTANCE) {
+              if (!resourceDistanceBypass && dist > RESOURCE_INTERACTION_DISTANCE) {
                 alert(t.alertTooFarTrash);
                 return;
               }
@@ -376,7 +436,7 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
       })}
 
       {BIO_SPOTS.map((spot, i) => {
-        if (!isResourceSpotActive(spot.id)) return null;
+        if (blockNonFeedResources || !isResourceSpotActive(spot.id)) return null;
         return (
           <Marker
             key={spot.id}
@@ -393,7 +453,7 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
                 ? getDistance(location.latitude, location.longitude, spotLat, spotLng)
                 : 999;
 
-              if (!devBypassDistance && dist > RESOURCE_INTERACTION_DISTANCE) {
+              if (!resourceDistanceBypass && dist > RESOURCE_INTERACTION_DISTANCE) {
                 alert(t.alertTooFarBio);
                 return;
               }
@@ -419,6 +479,13 @@ export default function HomeMapLayer(props: HomeMapLayerProps) {
           </Marker>
         );
       })}
+
+      {tutorialMapHandlers?.showTutorialTrash && tutorialMapHandlers.tutorialTrashCoordinate ? (
+        <TutorialTrashMapMarker
+          coordinate={tutorialMapHandlers.tutorialTrashCoordinate}
+          onPress={() => tutorialMapHandlers.onTutorialTrashPress()}
+        />
+      ) : null}
     </>
   );
 }

@@ -11,8 +11,11 @@ import MapARSceneGate from '../map/MapARSceneGate';
 import WorldMap from '../map/WorldMap';
 import HomeMapControls from './HomeMapControls';
 import HomeResourceStrip, { type HomeResourceStripProps } from './HomeResourceStrip';
+import MapActiveBuffsOverlay from './MapActiveBuffsOverlay';
 import HomeMapLayer, { type HomeMapLayerProps } from './HomeMapLayer';
 import CleanupPlacementPanel from './CleanupPlacementPanel';
+import StoryHintBanner from '../story/StoryHintBanner';
+import { mapRegionForCoordinate } from '../../lib/map/mapCameraConstants';
 import { homeScreenStyles as styles, HOME_MAP_CHROME_PADDING } from './homeScreen.styles';
 
 const HOME_MAP_HEIGHT_MIN = 284;
@@ -30,6 +33,8 @@ export type HomeScreenMapSectionProps = {
   userAvatarSource: ImageRequireSource | ImageURISource;
   userAvatarId: string;
   homeMapLayerProps: HomeMapLayerProps;
+  storyHintText?: string | null;
+  storyNudgeText?: string | null;
   onSelectStandardMap: () => void;
   onSelectSatelliteMap: () => void;
   onToggle2D3D: () => void;
@@ -104,6 +109,8 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
     onMapPressPlacement,
     onConfirmPlacement,
     onCancelPlacement,
+    storyHintText,
+    storyNudgeText,
   } = props;
 
   const handleMapPress = useCallback(
@@ -124,18 +131,8 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
   const initialRegion = useMemo(
     () =>
       location
-        ? {
-            latitude: location.latitude,
-            longitude: location.longitude,
-            latitudeDelta: 0.02,
-            longitudeDelta: 0.02,
-          }
-        : {
-            latitude: 52.52,
-            longitude: 13.405,
-            latitudeDelta: 0.02,
-            longitudeDelta: 0.02,
-          },
+        ? mapRegionForCoordinate(location.latitude, location.longitude)
+        : null,
     [location?.latitude, location?.longitude]
   );
 
@@ -159,23 +156,33 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
         style={[styles.mapWrapper, { height: mapHeight }]}
         onLayout={onMapLayoutReady}
       >
-        <WorldMap
-          ref={mapRef}
-          style={styles.mapInner}
-          initialRegion={initialRegion}
-          mapTileStyle={mapTileStyle}
-          mapChromePadding={HOME_MAP_CHROME_PADDING}
-          userLocation={location}
-          userAvatarSource={userAvatarSource}
-          userAvatarId={userAvatarId}
-          hideUserMarker={hideUserMarker}
-          onRegionChange={onMapRegionChange}
-          onRegionChangeComplete={onMapRegionChangeComplete}
-          onMapReady={onMapLayoutReady}
-          onPress={cleanupPlacementMode ? handleMapPress : undefined}
-        >
-          <HomeMapLayer {...homeMapLayerProps} arCreatureSpawnIds={arCreatureSpawnIds} />
-        </WorldMap>
+        {initialRegion ? (
+          <WorldMap
+            ref={mapRef}
+            style={styles.mapInner}
+            initialRegion={initialRegion}
+            mapTileStyle={mapTileStyle}
+            mapChromePadding={HOME_MAP_CHROME_PADDING}
+            userLocation={location}
+            userAvatarSource={userAvatarSource}
+            userAvatarId={userAvatarId}
+            hideUserMarker={hideUserMarker}
+            onRegionChange={onMapRegionChange}
+            onRegionChangeComplete={onMapRegionChangeComplete}
+            onMapReady={onMapLayoutReady}
+            onPress={cleanupPlacementMode ? handleMapPress : undefined}
+          >
+            <HomeMapLayer {...homeMapLayerProps} arCreatureSpawnIds={arCreatureSpawnIds} />
+          </WorldMap>
+        ) : (
+          <View style={styles.mapInner} />
+        )}
+        {storyHintText ? <StoryHintBanner text={storyHintText} /> : null}
+        {storyNudgeText ? (
+          <View style={styles.storyNudgeBanner} pointerEvents="none">
+            <Text style={styles.storyNudgeText}>{storyNudgeText}</Text>
+          </View>
+        ) : null}
         {cleanupPlacementMode ? (
           <View style={styles.cleanupPlacementBanner} pointerEvents="box-none">
             <Text style={styles.cleanupPlacementBannerText}>{cleanupPlacementHint}</Text>
@@ -212,6 +219,7 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
             mapCameraHeadingRef={mapCameraHeadingRef}
           />
         ) : null}
+        <MapActiveBuffsOverlay />
         <TouchableOpacity
           style={[
             styles.cleanupReportBtn,

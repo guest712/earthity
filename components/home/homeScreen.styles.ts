@@ -11,7 +11,7 @@ export const HOME_MAP_CHROME_PADDING: WorldMapChromePadding = {
 };
 
 export const homeScreenStyles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0c120c' },
+  container: { flex: 1, backgroundColor: '#0c120c', position: 'relative' },
   langScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
   langSymbol: { fontSize: 56, marginBottom: 16 },
   langTitle: { fontSize: 36, fontWeight: '300', color: '#e8f5ea', letterSpacing: 2, marginBottom: 8 },
@@ -279,6 +279,25 @@ export const homeScreenStyles = StyleSheet.create({
   },
   cleanupPlacementConfirmText: { fontSize: 18, color: '#5aad6a', fontWeight: '700' },
   cleanupPlacementCancelText: { fontSize: 16, color: '#c08080', fontWeight: '600' },
+  storyNudgeBanner: {
+    position: 'absolute',
+    bottom: 92,
+    left: 16,
+    right: 16,
+    zIndex: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(24, 36, 48, 0.82)',
+    borderWidth: 1,
+    borderColor: 'rgba(140, 200, 170, 0.45)',
+  },
+  storyNudgeText: {
+    color: '#e8fff2',
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
   creaturePopup: {
     position: 'absolute',
     bottom: 100,

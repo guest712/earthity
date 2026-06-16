@@ -21,7 +21,11 @@ export type HomeScreenDevToolsProps = {
   onDevAddDobri1000: () => void;
   onDevAddXp1000: () => void;
   onDevSpawnFox?: () => void;
+  onDevSpawnWhiteFox?: () => void;
+  onDevSpawnBumblebee?: () => void;
+  onDevSpawnAnimon?: () => void;
   onResetSave: () => Promise<void>;
+  onDevResetTutorial?: () => void;
   /** Player AR (3D-model on map). Drives both the WorldMap marker visibility and `MapARScene` player object. */
   playerArEnabled?: boolean;
   onTogglePlayerAr?: () => void;
@@ -48,9 +52,13 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
     onDevAddAllTrash10,
     onDevAddDobri1000,
     onDevAddXp1000,
-    onDevSpawnFox,
-    onResetSave,
-    playerArEnabled,
+  onDevSpawnFox,
+  onDevSpawnWhiteFox,
+  onDevSpawnBumblebee,
+  onDevSpawnAnimon,
+  onResetSave,
+  onDevResetTutorial,
+  playerArEnabled,
     onTogglePlayerAr,
   } = props;
 
@@ -117,6 +125,21 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
               <Text style={styles.devPanelBtnText}>spawn fox nearby</Text>
             </TouchableOpacity>
           ) : null}
+          {onDevSpawnWhiteFox ? (
+            <TouchableOpacity style={styles.devPanelBtn} onPress={onDevSpawnWhiteFox}>
+              <Text style={styles.devPanelBtnText}>spawn white fox (story)</Text>
+            </TouchableOpacity>
+          ) : null}
+          {onDevSpawnBumblebee ? (
+            <TouchableOpacity style={styles.devPanelBtn} onPress={onDevSpawnBumblebee}>
+              <Text style={styles.devPanelBtnText}>spawn bumblebee (story)</Text>
+            </TouchableOpacity>
+          ) : null}
+          {onDevSpawnAnimon ? (
+            <TouchableOpacity style={styles.devPanelBtn} onPress={onDevSpawnAnimon}>
+              <Text style={styles.devPanelBtnText}>spawn animon (story)</Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity style={styles.devPanelBtn} onPress={onDevAddWater3}>
             <Text style={styles.devPanelBtnText}>+3 water</Text>
           </TouchableOpacity>
@@ -140,6 +163,11 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
           >
             <Text style={styles.devPanelBtnText}>reset save</Text>
           </TouchableOpacity>
+          {onDevResetTutorial ? (
+            <TouchableOpacity style={styles.devPanelBtn} onPress={onDevResetTutorial}>
+              <Text style={styles.devPanelBtnText}>reset tutorial</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       )}
     </>

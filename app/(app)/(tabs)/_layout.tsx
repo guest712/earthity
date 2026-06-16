@@ -16,8 +16,8 @@ function TabsContent() {
   const colorScheme = useColorScheme();
   const { t } = useTranslation();
   const { claimableCount } = useDailyQuests();
-  const { onboarded } = useOnboardingGate();
-  const tabHref = onboarded ? undefined : null;
+  const { onboarded, tutorialCompleted } = useOnboardingGate();
+  const tabHref = onboarded && tutorialCompleted ? undefined : null;
 
   return (
     <Tabs

@@ -11,11 +11,14 @@ import { useHomeQuestLists } from './useHomeQuestLists';
 import { useHomeRewardFeedback } from './useHomeRewardFeedback';
 
 const QUEST_SAVE_DEBOUNCE_MS = 500;
+const COOLDOWN_TICK_MS = 60_000;
 
 export function useDomQuestScreen() {
   const { lang } = useAppLanguage();
   const { drops } = useInventory();
   const [completed, setCompleted] = useState<number[]>([]);
+  const [homeQuestCompletedAt, setHomeQuestCompletedAt] = useState<Record<string, number>>({});
+  const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<Quest | null>(null);
   const [dobri, setDobri] = useState(0);
   const [totalDobri, setTotalDobri] = useState(0);
@@ -31,6 +34,7 @@ export function useDomQuestScreen() {
 
   const applySave = useCallback((save: Awaited<ReturnType<typeof getSave>>) => {
     setCompleted(save.completed);
+    setHomeQuestCompletedAt(save.homeQuestCompletedAt ?? {});
     setDobri(save.dobri);
     setTotalDobri(save.totalDobri || save.dobri || 0);
     setXp(save.xp);
@@ -40,6 +44,7 @@ export function useDomQuestScreen() {
     setPetDeeds(save.petDeeds);
     setTestDeeds(save.testDeeds);
     setStreak(save.streak || 0);
+    setNow(Date.now());
   }, []);
 
   useFocusEffect(
@@ -62,7 +67,21 @@ export function useDomQuestScreen() {
     }, [applySave])
   );
 
-  const { filteredQuests, lockedQuests } = useHomeQuestLists('home', completed, drops);
+  useFocusEffect(
+    useCallback(() => {
+      setNow(Date.now());
+      const id = setInterval(() => setNow(Date.now()), COOLDOWN_TICK_MS);
+      return () => clearInterval(id);
+    }, [])
+  );
+
+  const { filteredQuests, lockedQuests, cooldownQuests } = useHomeQuestLists(
+    'home',
+    completed,
+    drops,
+    homeQuestCompletedAt,
+    now
+  );
   const localeStrings = lang ? LANGS[lang] : null;
   const { animateReward, playRewardSound } = useHomeRewardFeedback();
 
@@ -82,6 +101,7 @@ export function useDomQuestScreen() {
     streak,
     setSelected,
     setCompleted,
+    setHomeQuestCompletedAt,
     setDobri,
     setTotalDobri,
     setXp,
@@ -97,6 +117,7 @@ export function useDomQuestScreen() {
   const questSavePatch = useMemo(
     () => ({
       completed,
+      homeQuestCompletedAt,
       dobri,
       totalDobri,
       xp,
@@ -109,6 +130,7 @@ export function useDomQuestScreen() {
     }),
     [
       completed,
+      homeQuestCompletedAt,
       dobri,
       totalDobri,
       xp,
@@ -149,10 +171,10 @@ export function useDomQuestScreen() {
     lang: resolvedLang,
     filteredQuests,
     lockedQuests,
+    cooldownQuests,
     drops,
     selected,
     setSelected,
     questFlow,
-    setCompleted,
   };
 }

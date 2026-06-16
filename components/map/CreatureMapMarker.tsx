@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Image, View, type ImageSourcePropType } from 'react-native';
 import { Marker } from 'react-native-maps';
 
-const MARKER_IMAGE_SIZE = 40;
+import { CREATURE_MAP_MARKER_SIZE_DP } from '../../features/creatures/creatureMapSpawn.constants';
+
+const MARKER_IMAGE_SIZE = CREATURE_MAP_MARKER_SIZE_DP;
 
 /** Bitmap `image` on Marker uses full asset pixels — too large. Fixed-size child view + short tracksViewChanges. */
 export default function CreatureMapMarker(props: {

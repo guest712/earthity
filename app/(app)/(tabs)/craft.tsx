@@ -14,6 +14,7 @@ import { formatTemplate } from '../../../lib/i18n/formatTemplate';
 import { useInventory } from '../../../features/inventory/inventory.context';
 import { useDailyQuests } from '../../../features/dailyQuests/dailyQuests.context';
 import { CRAFT_RECIPES } from '../../../features/crafting/craft.constants';
+import { isConsumableItem } from '../../../features/crafting/consumables';
 import {
   applyCraftCost,
   checkCraftAffordable,
@@ -23,7 +24,7 @@ import type { TrashId } from '../../../lib/shared/types';
 
 export default function CraftScreen() {
   const { t, lang } = useTranslation();
-  const { resources, crafted, addCrafted, setTrash } = useInventory();
+  const { resources, crafted, addCrafted, setTrash, activateConsumable } = useInventory();
   const { increment: incrementDaily } = useDailyQuests();
 
   const trashLabel = useMemo<Record<TrashId, string>>(
@@ -35,6 +36,19 @@ export default function CraftScreen() {
     }),
     [t]
   );
+
+  const handleUseConsumable = (recipe: CraftRecipe) => {
+    const result = activateConsumable(recipe.id);
+    if (result.ok) {
+      Alert.alert(t.consumableActivated);
+      return;
+    }
+    if (result.reason === 'already_active') {
+      Alert.alert(t.consumableAlreadyActive);
+    } else if (result.reason === 'not_owned') {
+      Alert.alert(t.consumableNotOwned);
+    }
+  };
 
   const handleCraft = (recipe: CraftRecipe) => {
     const check = checkCraftAffordable(recipe, resources.trash);
@@ -116,6 +130,15 @@ export default function CraftScreen() {
                   {t.craftButton}
                 </Text>
               </TouchableOpacity>
+
+              {isConsumableItem(recipe.id) && owned > 0 && (
+                <TouchableOpacity
+                  style={[styles.button, styles.buttonUse]}
+                  onPress={() => handleUseConsumable(recipe)}
+                >
+                  <Text style={styles.buttonText}>{t.craftUseConsumable}</Text>
+                </TouchableOpacity>
+              )}
             </View>
           );
         })}
@@ -196,6 +219,10 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: {
     backgroundColor: '#1e3020',
+  },
+  buttonUse: {
+    backgroundColor: '#3a4a6a',
+    marginTop: 8,
   },
   buttonText: { color: '#e8e4d8', fontWeight: '600' },
   buttonTextDisabled: { color: 'rgba(232,228,216,0.4)' },

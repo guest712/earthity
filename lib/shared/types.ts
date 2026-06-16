@@ -1,3 +1,5 @@
+import type { StoryQuestsSave } from './storyQuest.types';
+
 export type LanguageCode = 'ru' | 'de' | 'uk' | 'ar' | 'en';
 
 export type Translation = Record<LanguageCode, string>;
@@ -23,12 +25,20 @@ export type ResourceReward = {
 
 export type TrashId = 'plastic' | 'glass' | 'paper' | 'bio';
 
+export type ConsumableBuffKind = 'galleys_tail' | 'flora_drone';
+
+export type ActiveBuffsSave = Partial<Record<ConsumableBuffKind, number>>;
+
 export type CraftedItemId =
   | 'flowerpot'
   | 'paper_lantern'
   | 'eco_seed'
   | 'compost_brick'
-  | 'mosaic_tile';
+  | 'mosaic_tile'
+  | 'galleys_tail'
+  | 'flora_drone';
+
+export type QuestItemId = 'e_parts';
 
 export type InventoryItemId =
   | 'water'
@@ -36,6 +46,7 @@ export type InventoryItemId =
   | TrashId
   | 'watering_can'
   | DropId
+  | QuestItemId
   | CraftedItemId;
 
 export type QuestUnlockCondition = {
@@ -112,6 +123,10 @@ export type Creature = {
   interactionDistance?: number;
   requiredItem?: InventoryItemId;
   rewardResource?: ResourceReward;
+  /** Story-only creatures are excluded from random map spawns. */
+  storyOnly?: boolean;
+  /** `story_tap` — no feed/water popup; map tap handled by story quest hooks. */
+  interactionMode?: 'care' | 'story_tap';
 };
 
 export type SpawnedCreature = {
@@ -152,6 +167,8 @@ export type EarthitySave = {
   xp: number;
   deeds: number;
   completed: number[];
+  /** Home quest id (string key) -> epoch ms when last completed; used for repeat timers. */
+  homeQuestCompletedAt: Record<string, number>;
 
   lang: LanguageCode;
   onboarded: boolean;
@@ -189,10 +206,20 @@ export type EarthitySave = {
   careDiary: CareDiaryEntry[];
   drops: Partial<Record<DropId, number>>;
   crafted: Partial<Record<CraftedItemId, number>>;
+  /** Consumable buff kind -> epoch ms when the effect expires. */
+  activeBuffs: ActiveBuffsSave;
   /** spotId -> epoch ms when the spot becomes interactable again */
   resourceRespawnUntil: Record<string, number>;
   creatureMapSpawns: CreatureMapSpawnsSave;
   dailyQuests: DailyQuestsSave | null;
+  weeklyQuests: WeeklyQuestsSave | null;
+
+  /** FTUE interactive tutorial on Home map (after onboarding slides). */
+  tutorialCompleted: boolean;
+  tutorialStep: TutorialStepId | null;
+
+  /** Narrative quest progress (e.g. white fox android arc). */
+  storyQuests: StoryQuestsSave;
 };
 
 export type DailyQuestKind =
@@ -217,3 +244,20 @@ export type DailyQuestsSave = {
   date: string;
   quests: ActiveDailyQuest[];
 };
+
+export type WeeklyQuestsSave = {
+  /** Monday date (local TZ) — rotates every calendar week. */
+  weekKey: string;
+  quests: ActiveDailyQuest[];
+};
+
+export type TutorialStepId =
+  | 'enable_location'
+  | 'intro'
+  | 'see_trash'
+  | 'cleanup_sheet'
+  | 'reward_dobri'
+  | 'meet_creature'
+  | 'find_feed'
+  | 'care_action'
+  | 'done';

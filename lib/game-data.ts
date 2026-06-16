@@ -21,6 +21,12 @@ export const CREATURES: Creature[] = [
   { id: 'animal2', type: 'animal', group: 'reptile', image: require('../assets/images/creatures/turtoise.png'), label: { ru: 'Черепашка', de: 'Schildkröte', uk: 'Черепашка', ar: 'سلحفاة', en: 'Turtle' }, reward: 12, cooldown: 7200000 },
   { id: 'animal3', type: 'animal', group: 'insect', image: require('../assets/images/creatures/butterfly.png'), label: { ru: 'Бабочка', de: 'Schmetterling', uk: 'Метелик', ar: 'فراشة', en: 'Butterfly' }, reward: 10, cooldown: 7200000 },
   { id: 'codariocalyx', type: 'flower', group: 'flora_seed', image: require('../assets/images/creatures/desmodium.png'), label: { ru: 'Кодариокаликс', de: 'Codariocalyx', uk: 'Кодаріокалікс', ar: 'كوداريوكاليكس', en: 'Codariocalyx' }, reward: 12, cooldown: 5400000 },
+  { id: 'crow', type: 'animal', group: 'bird', image: require('../assets/images/creatures/crow1.png'), label: { ru: 'Ворон', de: 'Krähe', uk: 'Ворон', ar: 'غراب', en: 'Crow' }, reward: 12, cooldown: 7200000 },
+  { id: 'fawn', type: 'animal', group: 'mammal', image: require('../assets/images/creatures/fawn1.png'), label: { ru: 'Оленёнок', de: 'Rehkitz', uk: 'Оленятко', ar: 'أيل صغير', en: 'Fawn' }, reward: 14, cooldown: 7200000 },
+  { id: 'soy_bush', type: 'flower', group: 'flora_seed', image: require('../assets/images/creatures/soy_bush1.png'), label: { ru: 'Соевый куст', de: 'Sojabusch', uk: 'Соя', ar: 'شجيرة الصويا', en: 'Soybean bush' }, reward: 10, cooldown: 5400000 },
+  { id: 'hummingbird', type: 'animal', group: 'bird', image: require('../assets/images/creatures/hum_bird1.png'), label: { ru: 'Колибри', de: 'Kolibri', uk: 'Колібрі', ar: 'طائر الطنان', en: 'Hummingbird' }, reward: 11, cooldown: 7200000 },
+  { id: 'hermit_frog', type: 'animal', group: 'reptile', image: require('../assets/images/creatures/hermit_frog1.png'), label: { ru: 'Лягуш-отшельник', de: 'Einsiedlerfrosch', uk: 'Жаба-відлюдник', ar: 'ضفدع الناسك', en: 'Hermit frog' }, reward: 13, cooldown: 7200000 },
+  { id: 'raccoon_sit', type: 'animal', group: 'mammal', image: require('../assets/images/creatures/fox.png'), label: { ru: 'СИТ', de: 'SIT', uk: 'СІТ', ar: 'سيت', en: 'SIT' }, reward: 16, cooldown: 7200000 },
 ];
 
 export const WATER_SPOTS = [

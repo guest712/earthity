@@ -3,13 +3,28 @@ import { STARTER_AVATAR_IDS } from '../../features/profile/avatar.constants';
 import { normalizeUnlockedAvatars } from '../../features/profile/avatar.logic';
 import type {
   ActiveDailyQuest,
+  ActiveBuffsSave,
+  ConsumableBuffKind,
   CraftedItemId,
   DailyQuestKind,
   DailyQuestsSave,
   DropId,
   EarthitySave,
   SpawnedCreature,
+  WeeklyQuestsSave,
 } from '../shared/types';
+import type {
+  StoryPartPickup,
+  StoryQuestsSave,
+  RaccoonSitChapter1Stage,
+  RaccoonSitStorySave,
+  WhiteFoxChapter1Stage,
+  WhiteFoxStorySave,
+  BumblebeeChapter1Stage,
+  BumblebeeStorySave,
+  AnimonChapter1Stage,
+  AnimonStorySave,
+} from '../shared/storyQuest.types';
 
 const VALID_DAILY_KINDS: DailyQuestKind[] = [
   'walk_meters',
@@ -21,6 +36,29 @@ const VALID_DAILY_KINDS: DailyQuestKind[] = [
 ];
 const VALID_DAILY_KIND_SET = new Set<string>(VALID_DAILY_KINDS);
 
+function normalizeActiveQuestList(source: unknown): ActiveDailyQuest[] {
+  if (!Array.isArray(source)) return [];
+  return source
+    .filter(
+      (q): q is ActiveDailyQuest =>
+        Boolean(
+          q &&
+            typeof q === 'object' &&
+            VALID_DAILY_KIND_SET.has((q as ActiveDailyQuest).kind) &&
+            Number.isFinite((q as ActiveDailyQuest).target) &&
+            Number.isFinite((q as ActiveDailyQuest).progress)
+        )
+    )
+    .map((q) => ({
+      kind: q.kind,
+      target: toNonNegativeNumber(q.target, 1),
+      progress: toNonNegativeNumber(q.progress, 0, q.target),
+      rewardDobri: toNonNegativeNumber(q.rewardDobri, 0),
+      rewardXp: toNonNegativeNumber(q.rewardXp, 0),
+      claimed: Boolean(q.claimed),
+    }));
+}
+
 const VALID_DROP_IDS: DropId[] = ['feather', 'wool', 'pollen', 'scale', 'petal', 'seed'];
 const VALID_DROP_SET = new Set<string>(VALID_DROP_IDS);
 
@@ -30,6 +68,8 @@ const VALID_CRAFTED_IDS: CraftedItemId[] = [
   'eco_seed',
   'compost_brick',
   'mosaic_tile',
+  'galleys_tail',
+  'flora_drone',
 ];
 const VALID_CRAFTED_SET = new Set<string>(VALID_CRAFTED_IDS);
 
@@ -96,6 +136,31 @@ function normalizeResourceRespawnUntil(source: unknown): Record<string, number> 
   return out;
 }
 
+function normalizeHomeQuestCompletedAt(source: unknown): Record<string, number> {
+  if (!source || typeof source !== 'object') return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(source as Record<string, unknown>)) {
+    if (typeof k !== 'string' || !k) continue;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) continue;
+    out[k] = n;
+  }
+  return out;
+}
+
+const VALID_BUFF_KINDS: ConsumableBuffKind[] = ['galleys_tail', 'flora_drone'];
+
+function normalizeActiveBuffs(source: unknown, now = Date.now()): ActiveBuffsSave {
+  if (!source || typeof source !== 'object') return {};
+  const out: ActiveBuffsSave = {};
+  for (const kind of VALID_BUFF_KINDS) {
+    const n = Number((source as Record<string, unknown>)[kind]);
+    if (!Number.isFinite(n) || n <= now) continue;
+    out[kind] = n;
+  }
+  return out;
+}
+
 function normalizeSpawnedCreature(raw: unknown): SpawnedCreature | null {
   if (!raw || typeof raw !== 'object') return null;
   const o = raw as Record<string, unknown>;
@@ -141,6 +206,159 @@ function normalizeCreatureMapSpawnsSave(
   const lastSpawnRefreshAt = Number.isFinite(lr) ? Math.max(0, lr) : fallback.lastSpawnRefreshAt;
 
   return { activeSpawns, lastSpawnCenter, lastSpawnRefreshAt };
+}
+
+const WHITE_FOX_STAGES: WhiteFoxChapter1Stage[] = [
+  'idle',
+  'spawned',
+  'repair_active',
+  'chapter1_done',
+];
+
+const RACCOON_SIT_STAGES: RaccoonSitChapter1Stage[] = ['idle', 'spawned', 'chapter1_done'];
+
+const BUMBLEBEE_STAGES: BumblebeeChapter1Stage[] = ['idle', 'spawned', 'met', 'chapter1_done'];
+
+const ANIMON_STAGES: AnimonChapter1Stage[] = ['idle', 'spawned', 'met', 'chapter1_done'];
+
+function normalizeStoryPartPickup(raw: unknown): StoryPartPickup | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.partId !== 'string') return null;
+  if (typeof o.latitude !== 'number' || !Number.isFinite(o.latitude)) return null;
+  if (typeof o.longitude !== 'number' || !Number.isFinite(o.longitude)) return null;
+  return {
+    partId: o.partId,
+    itemId: 'e_parts',
+    latitude: o.latitude,
+    longitude: o.longitude,
+    collected: Boolean(o.collected),
+  };
+}
+
+function normalizeWhiteFoxStorySave(source: unknown, fallback: WhiteFoxStorySave): WhiteFoxStorySave {
+  if (!source || typeof source !== 'object') return { ...fallback };
+  const o = source as Record<string, unknown>;
+  const stageRaw = o.stage;
+  const stage = WHITE_FOX_STAGES.includes(stageRaw as WhiteFoxChapter1Stage)
+    ? (stageRaw as WhiteFoxChapter1Stage)
+    : fallback.stage;
+
+  const spawn =
+    o.spawn != null ? normalizeSpawnedCreature(o.spawn) : null;
+
+  const partPickupsRaw = o.partPickups;
+  const partPickups = Array.isArray(partPickupsRaw)
+    ? partPickupsRaw.map(normalizeStoryPartPickup).filter((p): p is StoryPartPickup => p !== null)
+    : fallback.partPickups;
+
+  const partsCollected = Math.min(
+    5,
+    Math.max(0, toNonNegativeNumber(o.partsCollected, partPickups.filter((p) => p.collected).length))
+  );
+
+  const discoveredAt = Number(o.discoveredAt);
+  const completedAt = Number(o.completedAt);
+  const lastSpawnRollAt = Number(o.lastSpawnRollAt);
+
+  return {
+    stage,
+    spawn,
+    partsCollected,
+    partPickups,
+    discoveredAt: Number.isFinite(discoveredAt) && discoveredAt > 0 ? discoveredAt : undefined,
+    completedAt: Number.isFinite(completedAt) && completedAt > 0 ? completedAt : undefined,
+    lastSpawnRollAt:
+      Number.isFinite(lastSpawnRollAt) && lastSpawnRollAt > 0 ? lastSpawnRollAt : undefined,
+  };
+}
+
+function normalizeRaccoonSitStorySave(
+  source: unknown,
+  fallback: RaccoonSitStorySave
+): RaccoonSitStorySave {
+  if (!source || typeof source !== 'object') return { ...fallback };
+  const o = source as Record<string, unknown>;
+  const stageRaw = o.stage;
+  const stage = RACCOON_SIT_STAGES.includes(stageRaw as RaccoonSitChapter1Stage)
+    ? (stageRaw as RaccoonSitChapter1Stage)
+    : fallback.stage;
+
+  const spawn = o.spawn != null ? normalizeSpawnedCreature(o.spawn) : null;
+  const firstSeenAt = Number(o.firstSeenAt);
+  const completedAt = Number(o.completedAt);
+  const lastSpawnRollAt = Number(o.lastSpawnRollAt);
+
+  return {
+    stage,
+    spawn,
+    firstSeenAt: Number.isFinite(firstSeenAt) && firstSeenAt > 0 ? firstSeenAt : undefined,
+    completedAt: Number.isFinite(completedAt) && completedAt > 0 ? completedAt : undefined,
+    lastSpawnRollAt:
+      Number.isFinite(lastSpawnRollAt) && lastSpawnRollAt > 0 ? lastSpawnRollAt : undefined,
+  };
+}
+
+function normalizeBumblebeeStorySave(
+  source: unknown,
+  fallback: BumblebeeStorySave
+): BumblebeeStorySave {
+  if (!source || typeof source !== 'object') return { ...fallback };
+  const o = source as Record<string, unknown>;
+  const stageRaw = o.stage;
+  const stage = BUMBLEBEE_STAGES.includes(stageRaw as BumblebeeChapter1Stage)
+    ? (stageRaw as BumblebeeChapter1Stage)
+    : fallback.stage;
+
+  const spawn = o.spawn != null ? normalizeSpawnedCreature(o.spawn) : null;
+  const tapCount = Math.max(0, toNonNegativeNumber(o.tapCount, fallback.tapCount));
+  const firstMetAt = Number(o.firstMetAt);
+  const lastSpawnRollAt = Number(o.lastSpawnRollAt);
+  const anchorSpawnId = typeof o.anchorSpawnId === 'string' ? o.anchorSpawnId : undefined;
+
+  return {
+    stage,
+    spawn,
+    anchorSpawnId,
+    tapCount,
+    firstMetAt: Number.isFinite(firstMetAt) && firstMetAt > 0 ? firstMetAt : undefined,
+    lastSpawnRollAt:
+      Number.isFinite(lastSpawnRollAt) && lastSpawnRollAt > 0 ? lastSpawnRollAt : undefined,
+  };
+}
+
+function normalizeAnimonStorySave(source: unknown, fallback: AnimonStorySave): AnimonStorySave {
+  if (!source || typeof source !== 'object') return { ...fallback };
+  const o = source as Record<string, unknown>;
+  const stageRaw = o.stage;
+  const stage = ANIMON_STAGES.includes(stageRaw as AnimonChapter1Stage)
+    ? (stageRaw as AnimonChapter1Stage)
+    : fallback.stage;
+
+  const spawn = o.spawn != null ? normalizeSpawnedCreature(o.spawn) : null;
+  const tapCount = Math.max(0, toNonNegativeNumber(o.tapCount, fallback.tapCount));
+  const firstMetAt = Number(o.firstMetAt);
+  const lastSpawnRollAt = Number(o.lastSpawnRollAt);
+
+  return {
+    stage,
+    spawn,
+    tapCount,
+    firstMetAt: Number.isFinite(firstMetAt) && firstMetAt > 0 ? firstMetAt : undefined,
+    lastSpawnRollAt:
+      Number.isFinite(lastSpawnRollAt) && lastSpawnRollAt > 0 ? lastSpawnRollAt : undefined,
+  };
+}
+
+function normalizeStoryQuestsSave(source: unknown, fallback: StoryQuestsSave): StoryQuestsSave {
+  if (!source || typeof source !== 'object') return { ...fallback };
+  const o = source as Record<string, unknown>;
+  return {
+    whiteFox: normalizeWhiteFoxStorySave(o.whiteFox, fallback.whiteFox),
+    raccoonSit: normalizeRaccoonSitStorySave(o.raccoonSit, fallback.raccoonSit),
+    bumblebee: normalizeBumblebeeStorySave(o.bumblebee, fallback.bumblebee),
+    animon: normalizeAnimonStorySave(o.animon, fallback.animon),
+  };
 }
 
 function normalizeSave(input: unknown): EarthitySave {
@@ -233,26 +451,20 @@ function normalizeSave(input: unknown): EarthitySave {
     typeof (rawDaily as DailyQuestsSave).date === 'string' &&
     Array.isArray((rawDaily as DailyQuestsSave).quests)
   ) {
-    const quests: ActiveDailyQuest[] = (rawDaily as DailyQuestsSave).quests
-      .filter(
-        (q): q is ActiveDailyQuest =>
-          Boolean(
-            q &&
-              typeof q === 'object' &&
-              VALID_DAILY_KIND_SET.has((q as ActiveDailyQuest).kind) &&
-              Number.isFinite((q as ActiveDailyQuest).target) &&
-              Number.isFinite((q as ActiveDailyQuest).progress)
-          )
-      )
-      .map((q) => ({
-        kind: q.kind,
-        target: toNonNegativeNumber(q.target, 1),
-        progress: toNonNegativeNumber(q.progress, 0, q.target),
-        rewardDobri: toNonNegativeNumber(q.rewardDobri, 0),
-        rewardXp: toNonNegativeNumber(q.rewardXp, 0),
-        claimed: Boolean(q.claimed),
-      }));
+    const quests = normalizeActiveQuestList((rawDaily as DailyQuestsSave).quests);
     dailyQuests = { date: (rawDaily as DailyQuestsSave).date, quests };
+  }
+
+  const rawWeekly = (source as Partial<EarthitySave>).weeklyQuests;
+  let weeklyQuests: WeeklyQuestsSave | null = null;
+  if (
+    rawWeekly &&
+    typeof rawWeekly === 'object' &&
+    typeof (rawWeekly as WeeklyQuestsSave).weekKey === 'string' &&
+    Array.isArray((rawWeekly as WeeklyQuestsSave).quests)
+  ) {
+    const quests = normalizeActiveQuestList((rawWeekly as WeeklyQuestsSave).quests);
+    weeklyQuests = { weekKey: (rawWeekly as WeeklyQuestsSave).weekKey, quests };
   }
 
   const totalDobri = Math.max(
@@ -261,6 +473,8 @@ function normalizeSave(input: unknown): EarthitySave {
   );
 
   const resourceRespawnUntil = normalizeResourceRespawnUntil(source.resourceRespawnUntil);
+  const homeQuestCompletedAt = normalizeHomeQuestCompletedAt(source.homeQuestCompletedAt);
+  const activeBuffs = normalizeActiveBuffs(source.activeBuffs);
   const creatureMapSpawns = normalizeCreatureMapSpawnsSave(source.creatureMapSpawns, defaultSave.creatureMapSpawns);
 
   const avatar =
@@ -270,6 +484,19 @@ function normalizeSave(input: unknown): EarthitySave {
         : merged.avatar
       : defaultSave.avatar;
   const unlockedAvatars = normalizeUnlockedAvatars(source.unlockedAvatars, avatar);
+
+  const legacyTutorialCompleted =
+    typeof source.tutorialCompleted === 'boolean'
+      ? source.tutorialCompleted
+      : Boolean(merged.onboarded) && toNonNegativeNumber(source.deeds, 0) > 0;
+
+  const rawTutorialStep = source.tutorialStep;
+  const tutorialStep =
+    legacyTutorialCompleted || rawTutorialStep == null
+      ? null
+      : typeof rawTutorialStep === 'string'
+        ? (rawTutorialStep as EarthitySave['tutorialStep'])
+        : defaultSave.tutorialStep;
 
   return {
     saveVersion: SAVE_VERSION,
@@ -316,8 +543,14 @@ function normalizeSave(input: unknown): EarthitySave {
     drops,
     crafted,
     resourceRespawnUntil,
+    homeQuestCompletedAt,
+    activeBuffs,
     creatureMapSpawns,
     dailyQuests,
+    weeklyQuests,
+    tutorialCompleted: legacyTutorialCompleted,
+    tutorialStep,
+    storyQuests: normalizeStoryQuestsSave(source.storyQuests, defaultSave.storyQuests),
   };
 }
 
@@ -392,12 +625,39 @@ export const defaultSave: EarthitySave = {
   drops: {},
   crafted: {},
   resourceRespawnUntil: {},
+  homeQuestCompletedAt: {},
+  activeBuffs: {},
   creatureMapSpawns: {
     activeSpawns: [],
     lastSpawnCenter: null,
     lastSpawnRefreshAt: 0,
   },
   dailyQuests: null,
+  weeklyQuests: null,
+  tutorialCompleted: false,
+  tutorialStep: 'intro',
+  storyQuests: {
+    whiteFox: {
+      stage: 'idle',
+      spawn: null,
+      partsCollected: 0,
+      partPickups: [],
+    },
+    raccoonSit: {
+      stage: 'idle',
+      spawn: null,
+    },
+    bumblebee: {
+      stage: 'idle',
+      spawn: null,
+      tapCount: 0,
+    },
+    animon: {
+      stage: 'idle',
+      spawn: null,
+      tapCount: 0,
+    },
+  },
 };
 
 export async function loadSave(): Promise<EarthitySave> {

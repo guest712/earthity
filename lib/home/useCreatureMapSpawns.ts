@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import {
+  CREATURE_MAP_TARGET_COUNT,
+  CREATURE_SPAWN_MAX_RADIUS_M,
+  CREATURE_SPAWN_MIN_GAP_M,
+  CREATURE_SPAWN_MIN_RADIUS_M,
+  CREATURE_SPAWN_PRUNE_RADIUS_M,
+  CREATURE_SPAWN_REFRESH_DISTANCE_M,
+} from '../../features/creatures/creatureMapSpawn.constants';
 import { CREATURES } from '../../features/creatures/creature.constants';
 import {
   generateCreatureSpawnsSpread,
@@ -7,8 +15,6 @@ import {
   shouldRefreshCreatureSpawns,
 } from '../shared/game-engine';
 import type { CreatureMapSpawnsSave, SpawnedCreature } from '../shared/types';
-
-const TARGET_SPAWN_COUNT = 5;
 
 export function useCreatureMapSpawns(location: { latitude: number; longitude: number } | null) {
   const [activeSpawns, setActiveSpawns] = useState<SpawnedCreature[]>([]);
@@ -31,6 +37,7 @@ export function useCreatureMapSpawns(location: { latitude: number; longitude: nu
         userLatitude: location.latitude,
         userLongitude: location.longitude,
         now,
+        maxDistanceMeters: CREATURE_SPAWN_PRUNE_RADIUS_M,
       });
 
       const needsRefresh = shouldRefreshCreatureSpawns({
@@ -39,9 +46,10 @@ export function useCreatureMapSpawns(location: { latitude: number; longitude: nu
         currentLongitude: location.longitude,
         lastRefreshAt: lastSpawnRefreshAtRef.current,
         now,
+        refreshDistanceMeters: CREATURE_SPAWN_REFRESH_DISTANCE_M,
       });
 
-      const missingCount = Math.max(0, TARGET_SPAWN_COUNT - cleaned.length);
+      const missingCount = Math.max(0, CREATURE_MAP_TARGET_COUNT - cleaned.length);
 
       if (!needsRefresh && missingCount === 0) {
         return cleaned;
@@ -52,10 +60,13 @@ export function useCreatureMapSpawns(location: { latitude: number; longitude: nu
           ? generateCreatureSpawnsSpread({
               baseLatitude: location.latitude,
               baseLongitude: location.longitude,
-              creatureIds: CREATURES.map((c) => c.id),
+              creatureIds: CREATURES.filter((c) => !c.storyOnly).map((c) => c.id),
               existingSpawns: cleaned,
               count: missingCount,
-              minGapMeters: 70,
+              minRadiusMeters: CREATURE_SPAWN_MIN_RADIUS_M,
+              maxRadiusMeters: CREATURE_SPAWN_MAX_RADIUS_M,
+              minGapMeters: CREATURE_SPAWN_MIN_GAP_M,
+              maxAttemptsPerSpawn: 24,
               now,
             })
           : [];

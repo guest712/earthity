@@ -1,7 +1,7 @@
 import '../../../lib/dev/suppressExglConsoleNoise';
 import '../../../lib/home/preloadHomeModels';
 
-import React from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
@@ -17,7 +17,14 @@ import HomeHeader from '../../../components/home/HomeHeader';
 import CreaturePopup from '../../../components/home/CreaturePopup';
 import HomeLanguagePicker from '../../../components/home/HomeLanguagePicker';
 import CleanupSpotSheet from '../../../components/home/CleanupSpotSheet';
+import TutorialOverlay from '../../../components/tutorial/TutorialOverlay';
+import TutorialCleanupSheet from '../../../components/tutorial/TutorialCleanupSheet';
+import WhiteFoxEncounterSheet from '../../../components/story/WhiteFoxEncounterSheet';
+import BumblebeeTapSheet from '../../../components/story/BumblebeeTapSheet';
+import AnimonTapSheet from '../../../components/story/AnimonTapSheet';
+import { TutorialProvider, useTutorial } from '../../../features/tutorial/TutorialProvider';
 import { homeScreenStyles as styles } from '../../../components/home/homeScreen.styles';
+import { focusMapOnTutorialTargets } from '../../../lib/tutorial/focusTutorialMap';
 import { useHomeScreen } from '../../../lib/home/useHomeScreen';
 
 /**
@@ -34,7 +41,7 @@ export default function HomeScreen() {
 }
 
 function HomeScreenInner() {
-  const { gate, setAppLanguage, onboarding, main } = useHomeScreen();
+  const { gate, setAppLanguage, onboarding, tutorial, main } = useHomeScreen();
 
   if (gate === 'language') {
     return <HomeLanguagePicker onSelectLanguage={setAppLanguage} />;
@@ -52,11 +59,117 @@ function HomeScreenInner() {
     return <OnboardingSlides onDone={onboarding.onOnboardingDone} />;
   }
 
-  if (!main) {
+  if (!main || !tutorial) {
     return null;
   }
 
-  const { t, header, devTools, creature, map, cleanup, dropToast } = main;
+  return (
+    <TutorialProvider
+      isHydrated={tutorial.isHydrated}
+      initialCompleted={tutorial.initialCompleted}
+      initialStep={tutorial.initialStep}
+      location={tutorial.location}
+      isLocationFallback={tutorial.isLocationFallback}
+      t={main.t}
+      onGrantCleanupReward={tutorial.onGrantCleanupReward}
+      onTutorialCreatureSpawn={tutorial.onCreatureSpawn}
+      feedCount={main.map.resourceStrip.feedCount}
+    >
+      <HomeMainContent main={main} tutorialBridge={tutorial} />
+    </TutorialProvider>
+  );
+}
+
+type HomeMainContentProps = {
+  main: NonNullable<ReturnType<typeof useHomeScreen>['main']>;
+  tutorialBridge: NonNullable<ReturnType<typeof useHomeScreen>['tutorial']>;
+};
+
+function HomeMainContent({ main, tutorialBridge }: HomeMainContentProps) {
+  const tutorial = useTutorial();
+  const { t, header, devTools, creature, map, cleanup, dropToast, story } = main;
+
+  tutorialBridge.bindTutorialCareComplete(
+    tutorial.isActive && tutorial.step === 'care_action' ? tutorial.onCareComplete : undefined
+  );
+  tutorialBridge.bindTutorialNeedFeed(
+    tutorial.isActive && tutorial.step === 'care_action'
+      ? () => {
+          if (creature) creature.onClose();
+          tutorial.notifyNeedFeedForCare();
+        }
+      : undefined
+  );
+
+  const homeMapLayerProps = useMemo(() => {
+    if (!tutorial.isActive) return map.homeMapLayerProps;
+    return {
+      ...map.homeMapLayerProps,
+      resourceDistanceBypass:
+        map.homeMapLayerProps.resourceDistanceBypass || tutorial.step === 'find_feed',
+      creatureCareDistanceBypass:
+        map.homeMapLayerProps.creatureCareDistanceBypass || tutorial.step === 'care_action',
+      tutorialMapHandlers: {
+        shouldAllowCreaturePress: tutorial.shouldAllowCreaturePress,
+        shouldBlockNonTutorialMapInteractions: tutorial.shouldBlockNonTutorialMapInteractions,
+        allowFeedSpotsOnly: tutorial.allowFeedSpotsOnly,
+        showTutorialTrash: tutorial.showTutorialTrash,
+        tutorialTrashCoordinate: tutorial.tutorialTrashCoordinate,
+        onTutorialTrashPress: tutorial.onTrashMarkerPress,
+        onCreatureMarkerPress: tutorial.onCreatureMarkerPress,
+      },
+    };
+  }, [
+    map.homeMapLayerProps,
+    tutorial.allowFeedSpotsOnly,
+    tutorial.isActive,
+    tutorial.onCreatureMarkerPress,
+    tutorial.onTrashMarkerPress,
+    tutorial.shouldAllowCreaturePress,
+    tutorial.shouldBlockNonTutorialMapInteractions,
+    tutorial.showTutorialTrash,
+    tutorial.step,
+    tutorial.tutorialTrashCoordinate,
+  ]);
+
+  useEffect(() => {
+    if (!tutorial.isActive) return;
+
+    const timer = setTimeout(() => {
+      if (tutorial.step === 'see_trash' && tutorial.tutorialTrashCoordinate) {
+        const player = map.location ?? tutorial.tutorialTrashCoordinate;
+        focusMapOnTutorialTargets(map.mapRef, [player, tutorial.tutorialTrashCoordinate]);
+        return;
+      }
+
+      if (tutorial.step === 'meet_creature' && map.location) {
+        const spawn = map.homeMapLayerProps.activeSpawns.find(
+          (item) => item.spawnId === tutorial.tutorialCreatureSpawnId
+        );
+        if (spawn) {
+          focusMapOnTutorialTargets(map.mapRef, [
+            map.location,
+            { latitude: spawn.latitude, longitude: spawn.longitude },
+          ]);
+        }
+      }
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [
+    map.homeMapLayerProps.activeSpawns,
+    map.location,
+    map.mapRef,
+    tutorial.isActive,
+    tutorial.step,
+    tutorial.tutorialCreatureSpawnId,
+    tutorial.tutorialTrashCoordinate,
+  ]);
+
+  const showTutorialOverlay =
+    tutorial.isActive && tutorial.step !== 'cleanup_sheet' && creature == null;
+
+  const blockCreatureClose = tutorial.isActive && tutorial.step === 'care_action';
 
   return (
     <SafeAreaView style={styles.container}>
@@ -74,7 +187,10 @@ function HomeScreenInner() {
         onPressLanguage={main.openLanguagePicker}
         rewardAnimStyle={header.rewardAnimStyle}
       />
-      <HomeScreenDevTools {...devTools} />
+      <HomeScreenDevTools
+        {...devTools}
+        onDevResetTutorial={__DEV__ ? tutorial.resetTutorialForDev : undefined}
+      />
       {creature ? (
         <CreaturePopup
           t={t}
@@ -88,7 +204,7 @@ function HomeScreenInner() {
           breathStyle={creature.breathStyle}
           creatureCooldowns={creature.creatureCooldowns}
           onPressAction={creature.onPressAction}
-          onClose={creature.onClose}
+          onClose={blockCreatureClose ? () => {} : creature.onClose}
         />
       ) : null}
 
@@ -103,7 +219,7 @@ function HomeScreenInner() {
           location={map.location}
           userAvatarSource={map.userAvatarSource}
           userAvatarId={map.userAvatarId}
-          homeMapLayerProps={map.homeMapLayerProps}
+          homeMapLayerProps={homeMapLayerProps}
           onSelectStandardMap={map.onSelectStandardMap}
           onSelectSatelliteMap={map.onSelectSatelliteMap}
           onToggle2D3D={map.onToggle2D3D}
@@ -119,10 +235,29 @@ function HomeScreenInner() {
           onMapRegionChangeComplete={map.onMapRegionChangeComplete}
           onMapLayoutReady={map.onMapLayoutReady}
           resourceStrip={map.resourceStrip}
+          storyHintText={story?.showHint ? story.hintText : null}
+          storyNudgeText={story?.nudgeText ?? null}
           {...map.mapSectionProps}
         />
-        <MapOutdoorQuestPanel t={t} />
+        {!tutorial.isActive ? <MapOutdoorQuestPanel t={t} /> : null}
       </>
+      {story?.encounterOpen ? (
+        <WhiteFoxEncounterSheet
+          t={t}
+          partsCollected={story.partsCollected}
+          partsRequired={story.partsRequired}
+          canDeliver={story.canDeliver}
+          deliverBlockedReason={story.deliverBlockedReason}
+          onClose={story.closeEncounter}
+          onDeliver={story.onDeliverRepair}
+        />
+      ) : null}
+      {story?.bumblebeeTapOpen && story.closeBumblebeeTap ? (
+        <BumblebeeTapSheet t={t} onClose={story.closeBumblebeeTap} />
+      ) : null}
+      {story?.animonTapOpen && story.closeAnimonTap ? (
+        <AnimonTapSheet t={t} onClose={story.closeAnimonTap} />
+      ) : null}
       {cleanup ? (
         <CleanupSpotSheet
           t={t}
@@ -135,6 +270,25 @@ function HomeScreenInner() {
           onAcknowledgeOwnerCleanup={cleanup.onAcknowledgeOwnerCleanup}
         />
       ) : null}
+      <TutorialCleanupSheet
+        visible={tutorial.showTutorialCleanupSheet}
+        t={t}
+        onClose={tutorial.dismissTutorialCleanupSheet}
+        onConfirm={tutorial.confirmTutorialCleanup}
+      />
+      <TutorialOverlay
+        visible={showTutorialOverlay}
+        step={tutorial.step}
+        highlight={tutorial.highlight}
+        t={t}
+        showSkip={tutorial.showSkip}
+        feedReady={map.resourceStrip.feedCount > 0}
+        onAdvance={tutorial.advanceWithButton}
+        onSkip={tutorial.skipWithConfirm}
+        onRequestLocation={() => {
+          void tutorial.requestLocationAndContinue();
+        }}
+      />
       {dropToast ? (
         <Animated.View style={[styles.dropToast, dropToast.style]} pointerEvents="none">
           <Text style={styles.dropToastText}>

@@ -1,6 +1,7 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react';
 
 import { scheduleCreatureNotification } from '../notifications';
+import { TUTORIAL_CREATURE_SPAWN_ID } from '../../features/tutorial/tutorialSpawns';
 import {
   canInteractWithCreature,
   getCreatureRewardResult,
@@ -24,7 +25,7 @@ type UseHomeCreatureCareActionsArgs = {
   selectedCreature: Creature | null;
   selectedSpawn: SpawnedCreature | null;
   location: { latitude: number; longitude: number } | null;
-  devBypassDistance: boolean;
+  creatureCareDistanceBypass: boolean;
   resourcesWater: number;
   feedCount: number;
   creatureCooldowns: Record<string, number>;
@@ -51,13 +52,15 @@ type UseHomeCreatureCareActionsArgs = {
   setActiveSpawns: Dispatch<SetStateAction<SpawnedCreature[]>>;
   setSelectedCreature: Dispatch<SetStateAction<Creature | null>>;
   setSelectedSpawn: Dispatch<SetStateAction<SpawnedCreature | null>>;
+  onCareComplete?: () => void;
+  onTutorialNeedFeed?: () => void;
 };
 
 export function useHomeCreatureCareActions({
   selectedCreature,
   selectedSpawn,
   location,
-  devBypassDistance,
+  creatureCareDistanceBypass,
   resourcesWater,
   feedCount,
   creatureCooldowns,
@@ -84,6 +87,8 @@ export function useHomeCreatureCareActions({
   setActiveSpawns,
   setSelectedCreature,
   setSelectedSpawn,
+  onCareComplete,
+  onTutorialNeedFeed,
 }: UseHomeCreatureCareActionsArgs) {
   const onPressCreatureAction = useCallback(() => {
     if (isActionCoolingDown('creature')) return;
@@ -102,7 +107,8 @@ export function useHomeCreatureCareActions({
         )
       : 999;
 
-    const effectiveDist = devBypassDistance ? 0 : dist;
+    const effectiveDist =
+      creatureCareDistanceBypass || selectedSpawn.spawnId === TUTORIAL_CREATURE_SPAWN_ID ? 0 : dist;
 
     const interaction = canInteractWithCreature({
       creature: selectedCreature,
@@ -124,6 +130,10 @@ export function useHomeCreatureCareActions({
     }
 
     if (selectedCreature.type === 'animal' && feedCount <= 0) {
+      if (onTutorialNeedFeed) {
+        onTutorialNeedFeed();
+        return;
+      }
       alert(t.alertNoFeed);
       return;
     }
@@ -179,12 +189,14 @@ export function useHomeCreatureCareActions({
         addDrop(droppedId, 1);
         triggerDropToast(droppedId, lang);
       }
+
+      onCareComplete?.();
     });
   }, [
     selectedCreature,
     selectedSpawn,
     location,
-    devBypassDistance,
+    creatureCareDistanceBypass,
     resourcesWater,
     feedCount,
     creatureCooldowns,
@@ -211,6 +223,8 @@ export function useHomeCreatureCareActions({
     setActiveSpawns,
     setSelectedCreature,
     setSelectedSpawn,
+    onCareComplete,
+    onTutorialNeedFeed,
   ]);
 
   const onCloseCreaturePopup = useCallback(() => {

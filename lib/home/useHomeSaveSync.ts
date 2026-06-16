@@ -30,6 +30,7 @@ export type HomeAutosavePatch = Pick<
   | 'drops'
   | 'resourceRespawnUntil'
   | 'creatureMapSpawns'
+  | 'storyQuests'
 >;
 
 export type UseHomeSaveSyncArgs = {

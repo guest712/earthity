@@ -30,7 +30,13 @@ import type {
   Creature,
   LanguageCode,
   SpawnedCreature,
+  TutorialStepId,
 } from '../shared/types';
+import type { WhiteFoxStorySave, RaccoonSitStorySave, BumblebeeStorySave, AnimonStorySave } from '../shared/storyQuest.types';
+import { defaultRaccoonSitStorySave } from '../../features/storyQuests/raccoonSit/raccoonSit.logic';
+import { defaultAnimonStorySave, useAnimonStoryQuest } from './useAnimonStoryQuest';
+import { defaultBumblebeeStorySave, useBumblebeeStoryQuest } from './useBumblebeeStoryQuest';
+import { defaultWhiteFoxStorySave, useWhiteFoxStoryQuest } from './useWhiteFoxStoryQuest';
 import { syncHomeBootstrapFromEarthitySave } from './syncHomeBootstrapFromEarthitySave';
 import { useActionCooldown } from './useActionCooldown';
 import { useCleanupSpotsMap } from './useCleanupSpotsMap';
@@ -40,6 +46,7 @@ import { useHomeBreathAnimation } from './useHomeBreathAnimation';
 import { useHomeCreatureCareActions } from './useHomeCreatureCareActions';
 import { useHomeMapArObjects } from './useHomeMapArObjects';
 import { useHomeMapCamera } from './useHomeMapCamera';
+import { mapRegionForCoordinate } from '../map/mapCameraConstants';
 import { useHomeMapLayerProps } from './useHomeMapLayerProps';
 import { useHomeRewardFeedback } from './useHomeRewardFeedback';
 import { useHomeScreenPersist } from './useHomeScreenPersist';
@@ -63,6 +70,23 @@ export type HomeScreenHeaderViewModel = {
   rewardAnimStyle: StyleProp<ViewStyle>;
 };
 
+export type HomeScreenStoryViewModel = {
+  showHint: boolean;
+  hintText: string;
+  nudgeText: string | null;
+  encounterOpen: boolean;
+  closeEncounter: () => void;
+  onDeliverRepair: () => void;
+  partsCollected: number;
+  partsRequired: number;
+  canDeliver: boolean;
+  deliverBlockedReason: string | null;
+  bumblebeeTapOpen?: boolean;
+  closeBumblebeeTap?: () => void;
+  animonTapOpen?: boolean;
+  closeAnimonTap?: () => void;
+};
+
 export type HomeScreenDevToolsViewModel = {
   isLocationFallback: boolean;
   showDevPanel: boolean;
@@ -75,12 +99,16 @@ export type HomeScreenDevToolsViewModel = {
   onToggleAutoCompass3D: () => void;
   onOpenThreeTest: () => void;
   onDevSpawnFox: () => void;
+  onDevSpawnWhiteFox?: () => void;
+  onDevSpawnBumblebee?: () => void;
+  onDevSpawnAnimon?: () => void;
   onDevAddWater3: () => void;
   onDevAddFeed10: () => void;
   onDevAddAllTrash10: () => void;
   onDevAddDobri1000: () => void;
   onDevAddXp1000: () => void;
   onResetSave: () => Promise<void>;
+  onDevResetTutorial?: () => void;
   playerArEnabled: boolean;
   onTogglePlayerAr: () => void;
 };
@@ -159,6 +187,15 @@ export type HomeScreenDropToastViewModel = {
   prefix: string;
 };
 
+export type TutorialMapLayerHandlers = {
+  shouldAllowCreaturePress: (spawnId: string) => boolean;
+  shouldBlockNonTutorialMapInteractions: boolean;
+  showTutorialTrash: boolean;
+  tutorialTrashCoordinate: { latitude: number; longitude: number } | null;
+  onTutorialTrashPress: () => void;
+  onCreatureMarkerPress: (spawnId: string) => void;
+};
+
 export type UseHomeScreenResult = {
   gate: HomeScreenGate;
   setAppLanguage: ReturnType<typeof useAppLanguage>['setAppLanguage'];
@@ -167,6 +204,17 @@ export type UseHomeScreenResult = {
     onStarterAvatarConfirm: (avatarId: StarterAvatarId) => void;
     onOnboardingDone: () => void;
   };
+  tutorial: {
+    isHydrated: boolean;
+    initialCompleted: boolean;
+    initialStep: TutorialStepId | null;
+    location: { latitude: number; longitude: number } | null;
+    isLocationFallback: boolean;
+    onGrantCleanupReward: (grant: { dobri: number; xp: number }) => void;
+    onCreatureSpawn: (spawn: SpawnedCreature) => void;
+    bindTutorialCareComplete: (handler: (() => void) | undefined) => void;
+    bindTutorialNeedFeed: (handler: (() => void) | undefined) => void;
+  } | null;
   main: {
     t: LocaleStrings;
     lang: LanguageCode;
@@ -177,6 +225,7 @@ export type UseHomeScreenResult = {
     map: HomeScreenMapViewModel;
     cleanup: HomeScreenCleanupViewModel | null;
     dropToast: HomeScreenDropToastViewModel | null;
+    story: HomeScreenStoryViewModel | null;
   } | null;
 };
 
@@ -220,6 +269,7 @@ export function useHomeScreen(): UseHomeScreenResult {
     addTrash: addTrashInv,
     refillWater: refillWaterInv,
     reload: reloadInventory,
+    isBuffActive,
   } = useInventory();
   const { increment: incrementDaily, walkTrackingKind } = useDailyQuests();
   const feedCount = resources.feed;
@@ -228,12 +278,34 @@ export function useHomeScreen(): UseHomeScreenResult {
   const paper = resources.trash.paper;
   const bio = resources.trash.bio;
   const [careDiary, setCareDiary] = useState<CareDiaryEntry[]>([]);
+  const [whiteFoxStory, setWhiteFoxStory] = useState<WhiteFoxStorySave>(() =>
+    defaultWhiteFoxStorySave()
+  );
+  const [raccoonSitStory, setRaccoonSitStory] = useState<RaccoonSitStorySave>(() =>
+    defaultRaccoonSitStorySave()
+  );
+  const [bumblebeeStory, setBumblebeeStory] = useState<BumblebeeStorySave>(() =>
+    defaultBumblebeeStorySave()
+  );
+  const [animonStory, setAnimonStory] = useState<AnimonStorySave>(() => defaultAnimonStorySave());
   const [isHydrated, setIsHydrated] = useState(false);
+  const [tutorialSaveCompleted, setTutorialSaveCompleted] = useState(true);
+  const [tutorialSaveStep, setTutorialSaveStep] = useState<TutorialStepId | null>(null);
+  const tutorialCareCompleteRef = useRef<(() => void) | undefined>(undefined);
+  const tutorialNeedFeedRef = useRef<(() => void) | undefined>(undefined);
+  const bindTutorialCareComplete = useCallback((handler: (() => void) | undefined) => {
+    tutorialCareCompleteRef.current = handler;
+  }, []);
+  const bindTutorialNeedFeed = useCallback((handler: (() => void) | undefined) => {
+    tutorialNeedFeedRef.current = handler;
+  }, []);
   const [showDevPanel, setShowDevPanel] = useState(false);
   const [devIgnoreInteractionDistance, setDevIgnoreInteractionDistance] = useState(false);
   const [autoCompass2DEnabled, setAutoCompass2DEnabled] = useState(false);
   const [autoCompass3DEnabled, setAutoCompass3DEnabled] = useState(true);
   const devBypassDistance = __DEV__ && devIgnoreInteractionDistance;
+  const resourceDistanceBypass = devBypassDistance || isBuffActive('galleys_tail');
+  const creatureCareDistanceBypass = devBypassDistance || isBuffActive('flora_drone');
   const [avatar, setAvatar] = useState(DEFAULT_AVATAR_ID);
   const {
     dropToast,
@@ -253,7 +325,8 @@ export function useHomeScreen(): UseHomeScreenResult {
     mapRegionTickRef.current += 1;
   }, []);
 
-  const { recenterOnUser, mapCameraHeadingRef, syncMapCameraHeading } = useHomeMapCamera({
+  const { recenterOnUser, mapCameraHeadingRef, syncMapCameraHeading, notifyMapReady } =
+    useHomeMapCamera({
     mapRef,
     location,
     heading,
@@ -274,16 +347,12 @@ export function useHomeScreen(): UseHomeScreenResult {
   const onMapLayoutReady = useCallback(() => {
     bumpMapProjection();
     syncMapCameraHeading();
+    notifyMapReady();
     setMapRegionSnapshot((prev) => {
       if (prev || !location) return prev;
-      return {
-        latitude: location.latitude,
-        longitude: location.longitude,
-        latitudeDelta: 0.02,
-        longitudeDelta: 0.02,
-      };
+      return mapRegionForCoordinate(location.latitude, location.longitude);
     });
-  }, [bumpMapProjection, location, syncMapCameraHeading]);
+  }, [bumpMapProjection, location, notifyMapReady, syncMapCameraHeading]);
 
   const {
     activeSpawns,
@@ -332,6 +401,12 @@ export function useHomeScreen(): UseHomeScreenResult {
         lastSpawnCenter,
         lastSpawnRefreshAt,
       },
+      storyQuests: {
+        whiteFox: whiteFoxStory,
+        raccoonSit: raccoonSitStory,
+        bumblebee: bumblebeeStory,
+        animon: animonStory,
+      },
     }),
     [
       dobri,
@@ -355,6 +430,10 @@ export function useHomeScreen(): UseHomeScreenResult {
       activeSpawns,
       lastSpawnCenter,
       lastSpawnRefreshAt,
+      whiteFoxStory,
+      raccoonSitStory,
+      bumblebeeStory,
+      animonStory,
     ]
   );
 
@@ -381,6 +460,12 @@ export function useHomeScreen(): UseHomeScreenResult {
       setAvatar,
       setStreak,
       setLastOpenDate,
+      setTutorialSaveCompleted,
+      setTutorialSaveStep,
+      setWhiteFoxStory,
+      setRaccoonSitStory,
+      setBumblebeeStory,
+      setAnimonStory,
     },
     autosaveSnapshot,
   });
@@ -393,6 +478,73 @@ export function useHomeScreen(): UseHomeScreenResult {
   const localeStringsForQuests = lang ? LANGS[lang] : null;
   const mapBridgeT = localeStringsForQuests ?? LANGS.en;
   const mapBridgeLang = (lang ?? 'en') as LanguageCode;
+
+  const whiteFoxQuest = useWhiteFoxStoryQuest({
+    location,
+    whiteFoxStory,
+    setWhiteFoxStory,
+    tutorialCompleted: tutorialSaveCompleted,
+    isHydrated,
+    creatureCareDistanceBypass,
+    lastSpawnRefreshAt,
+    t: mapBridgeT,
+  });
+
+  const bumblebeeQuest = useBumblebeeStoryQuest({
+    location,
+    bumblebeeStory,
+    setBumblebeeStory,
+    activeSpawns,
+    careDiary,
+    setCareDiary,
+    tutorialCompleted: tutorialSaveCompleted,
+    isHydrated,
+    creatureCareDistanceBypass,
+    lastSpawnRefreshAt,
+    t: mapBridgeT,
+  });
+
+  const animonQuest = useAnimonStoryQuest({
+    location,
+    animonStory,
+    setAnimonStory,
+    setCareDiary,
+    tutorialCompleted: tutorialSaveCompleted,
+    isHydrated,
+    creatureCareDistanceBypass,
+    lastSpawnRefreshAt,
+    t: mapBridgeT,
+  });
+
+  const storyQuestLayer = useMemo((): HomeMapLayerProps['storyQuestLayer'] => {
+    const wf = whiteFoxQuest.storyMapLayer;
+    const storyMarkers: NonNullable<HomeMapLayerProps['storyQuestLayer']>['storyMarkers'] = [];
+
+    if (wf?.whiteFoxSpawn && wf.whiteFoxImage) {
+      storyMarkers.push({
+        spawn: wf.whiteFoxSpawn,
+        image: wf.whiteFoxImage,
+        variant: 'white_fox_glow',
+        onPress: wf.onWhiteFoxPress,
+      });
+    }
+
+    if (bumblebeeQuest.storyMapMarker) {
+      storyMarkers.push(bumblebeeQuest.storyMapMarker);
+    }
+
+    if (animonQuest.storyMapMarker) {
+      storyMarkers.push(animonQuest.storyMapMarker);
+    }
+
+    if (storyMarkers.length === 0 && !(wf?.partPickups?.length)) return null;
+
+    return {
+      storyMarkers,
+      partPickups: wf?.partPickups ?? [],
+      onStoryPartPress: wf?.onStoryPartPress ?? (() => undefined),
+    };
+  }, [animonQuest.storyMapMarker, bumblebeeQuest.storyMapMarker, whiteFoxQuest.storyMapLayer]);
 
   const onGrantCleanupReward = useCallback(
     (grant: { dobri: number; xp: number }) => {
@@ -436,7 +588,8 @@ export function useHomeScreen(): UseHomeScreenResult {
     location,
     activeSpawns,
     selectedSpawn,
-    devBypassDistance,
+    resourceDistanceBypass,
+    creatureCareDistanceBypass,
     resourcesWater: resources.water,
     feedCount,
     plastic,
@@ -459,13 +612,36 @@ export function useHomeScreen(): UseHomeScreenResult {
     cleanupPlacementMode: cleanupSpotsMap.cleanupPlacementMode,
     cleanupDraftCoordinate: cleanupSpotsMap.cleanupDraftCoordinate,
     cleanupDraftKind: cleanupSpotsMap.cleanupDraftKind,
+    storyQuestLayer,
   });
+
+  const handleTutorialCreatureSpawn = useCallback((spawn: SpawnedCreature) => {
+    setActiveSpawns((prev) => [
+      spawn,
+      ...prev.filter((item) => item.spawnId !== spawn.spawnId),
+    ]);
+    const creature = CREATURES.find((c) => c.id === spawn.creatureId);
+    if (!creature) return;
+    setCareDiary((prev) =>
+      prev.some((entry) => entry.creatureId === creature.id)
+        ? prev
+        : [
+            ...prev,
+            {
+              creatureId: creature.id,
+              firstSeenAt: Date.now(),
+              lastSeenAt: Date.now(),
+              interactions: 0,
+            },
+          ]
+    );
+  }, []);
 
   const { onPressCreatureAction, onCloseCreaturePopup } = useHomeCreatureCareActions({
     selectedCreature,
     selectedSpawn,
     location,
-    devBypassDistance,
+    creatureCareDistanceBypass,
     resourcesWater: resources.water,
     feedCount,
     creatureCooldowns,
@@ -492,6 +668,8 @@ export function useHomeScreen(): UseHomeScreenResult {
     setActiveSpawns,
     setSelectedCreature,
     setSelectedSpawn,
+    onCareComplete: () => tutorialCareCompleteRef.current?.(),
+    onTutorialNeedFeed: () => tutorialNeedFeedRef.current?.(),
   });
 
   const handleDevSpawnFox = useCallback(() => {
@@ -601,6 +779,8 @@ export function useHomeScreen(): UseHomeScreenResult {
     await reloadInventory();
     setStreak(reset.streak);
     setLastOpenDate(reset.lastOpenDate);
+    setTutorialSaveCompleted(reset.tutorialCompleted);
+    setTutorialSaveStep(reset.tutorialStep);
     alert('DEV: save reset');
   }, [
     hydrateCreatureMapSpawns,
@@ -669,6 +849,9 @@ export function useHomeScreen(): UseHomeScreenResult {
         onToggleAutoCompass3D: () => setAutoCompass3DEnabled((v) => !v),
         onOpenThreeTest: () => router.push('/three-test'),
         onDevSpawnFox: handleDevSpawnFox,
+        onDevSpawnWhiteFox: whiteFoxQuest.devSpawnWhiteFox,
+        onDevSpawnBumblebee: bumblebeeQuest.devSpawnBumblebee,
+        onDevSpawnAnimon: animonQuest.devSpawnAnimon,
         onDevAddWater3: () => addWaterInv(3),
         onDevAddFeed10: () => addFeedInv(10),
         onDevAddAllTrash10: () => {
@@ -776,6 +959,32 @@ export function useHomeScreen(): UseHomeScreenResult {
             prefix: t.dropToastPrefix,
           }
         : null,
+      story:
+        whiteFoxQuest.encounterOpen ||
+        whiteFoxQuest.showHint ||
+        whiteFoxQuest.nudgeText ||
+        bumblebeeQuest.tapSheetOpen ||
+        bumblebeeQuest.nudgeText ||
+        animonQuest.tapSheetOpen ||
+        animonQuest.nudgeText
+          ? {
+              showHint: whiteFoxQuest.showHint,
+              hintText: whiteFoxQuest.hintText,
+              nudgeText:
+                whiteFoxQuest.nudgeText ?? bumblebeeQuest.nudgeText ?? animonQuest.nudgeText,
+              encounterOpen: whiteFoxQuest.encounterOpen,
+              closeEncounter: whiteFoxQuest.closeEncounter,
+              onDeliverRepair: whiteFoxQuest.onDeliverRepair,
+              partsCollected: whiteFoxQuest.partsCollected,
+              partsRequired: whiteFoxQuest.partsRequired,
+              canDeliver: whiteFoxQuest.canDeliver,
+              deliverBlockedReason: whiteFoxQuest.deliverBlockedReason,
+              bumblebeeTapOpen: bumblebeeQuest.tapSheetOpen,
+              closeBumblebeeTap: bumblebeeQuest.closeTapSheet,
+              animonTapOpen: animonQuest.tapSheetOpen,
+              closeAnimonTap: animonQuest.closeTapSheet,
+            }
+          : null,
     };
   }, [
     gate,
@@ -836,6 +1045,20 @@ export function useHomeScreen(): UseHomeScreenResult {
       onStarterAvatarConfirm: handleStarterAvatarConfirm,
       onOnboardingDone: handleOnboardingDone,
     },
+    tutorial:
+      gate === 'main'
+        ? {
+            isHydrated,
+            initialCompleted: tutorialSaveCompleted,
+            initialStep: tutorialSaveStep,
+            location,
+            isLocationFallback,
+            onGrantCleanupReward: onGrantCleanupReward,
+            onCreatureSpawn: handleTutorialCreatureSpawn,
+            bindTutorialCareComplete,
+            bindTutorialNeedFeed,
+          }
+        : null,
     main,
   };
 }

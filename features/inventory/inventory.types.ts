@@ -1,4 +1,6 @@
 import type {
+  ActiveBuffsSave,
+  ConsumableBuffKind,
   CraftedItemId,
   DropId,
   InventoryItemId,
@@ -19,8 +21,13 @@ export type InventoryState = {
   resources: Resources;
   drops: InventoryDrops;
   crafted: InventoryCrafted;
+  activeBuffs: ActiveBuffsSave;
   isHydrated: boolean;
 };
+
+export type ActivateConsumableResult =
+  | { ok: true }
+  | { ok: false; reason: 'not_owned' | 'already_active' | 'not_consumable' };
 
 export type InventoryApi = InventoryState & {
   addDrop: (id: DropId, amount?: number) => void;
@@ -32,6 +39,10 @@ export type InventoryApi = InventoryState & {
   setTrash: (next: Resources['trash']) => void;
   refillWater: () => void;
   addCrafted: (id: CraftedItemId, amount?: number) => void;
+  consumeCrafted: (id: CraftedItemId, amount?: number) => boolean;
+  activateConsumable: (id: CraftedItemId) => ActivateConsumableResult;
+  isBuffActive: (kind: ConsumableBuffKind) => boolean;
+  getBuffRemainingMs: (kind: ConsumableBuffKind) => number;
   getDropCount: (id: DropId) => number;
   getCraftedCount: (id: CraftedItemId) => number;
   reload: () => Promise<void>;

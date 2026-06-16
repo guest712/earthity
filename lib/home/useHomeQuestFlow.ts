@@ -1,6 +1,11 @@
 import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 
 import { MINDFUL_PHRASES } from '../../features/quests/mindful-phrases';
+import {
+  getHomeQuestCooldownMs,
+  isTimedHomeQuest,
+} from '../../features/quests/homeQuestCooldowns';
+import { scheduleHomeQuestReadyNotification } from '../notifications';
 import { applyQuestCompletion } from '../shared/game-engine';
 import type { LocaleStrings } from '../i18n/locale-strings';
 import type { LanguageCode, Quest } from '../shared/types';
@@ -21,6 +26,7 @@ type UseHomeQuestFlowArgs = {
   streak: number;
   setSelected: Dispatch<SetStateAction<Quest | null>>;
   setCompleted: Dispatch<SetStateAction<number[]>>;
+  setHomeQuestCompletedAt?: Dispatch<SetStateAction<Record<string, number>>>;
   setDobri: Dispatch<SetStateAction<number>>;
   setTotalDobri: Dispatch<SetStateAction<number>>;
   setXp: Dispatch<SetStateAction<number>>;
@@ -49,6 +55,7 @@ export function useHomeQuestFlow({
   streak,
   setSelected,
   setCompleted,
+  setHomeQuestCompletedAt,
   setDobri,
   setTotalDobri,
   setXp,
@@ -87,6 +94,8 @@ export function useHomeQuestFlow({
   const complete = useCallback(() => {
     if (!selected) return;
 
+    const timed = isTimedHomeQuest(selected.id);
+
     const result = applyQuestCompletion({
       selected,
       completed,
@@ -101,7 +110,26 @@ export function useHomeQuestFlow({
       streak,
     });
 
-    setCompleted(result.completed);
+    if (timed) {
+      const completedAt = Date.now();
+      setHomeQuestCompletedAt?.((prev) => ({
+        ...prev,
+        [String(selected.id)]: completedAt,
+      }));
+      if (lang) {
+        const cooldown = getHomeQuestCooldownMs(selected.id);
+        if (cooldown) {
+          void scheduleHomeQuestReadyNotification(
+            selected.id,
+            selected.title[lang] ?? selected.title.en,
+            completedAt + cooldown,
+            lang
+          );
+        }
+      }
+    } else {
+      setCompleted(result.completed);
+    }
     setDobri(result.dobri);
     setTotalDobri(result.totalDobri);
     setXp(result.xp);
@@ -129,6 +157,7 @@ export function useHomeQuestFlow({
     testDeeds,
     streak,
     setCompleted,
+    setHomeQuestCompletedAt,
     setDobri,
     setTotalDobri,
     setXp,
@@ -139,6 +168,7 @@ export function useHomeQuestFlow({
     setTestDeeds,
     animateReward,
     playRewardSound,
+    lang,
     setSelected,
   ]);
 

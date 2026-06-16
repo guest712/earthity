@@ -68,6 +68,10 @@ frankintsugi*.ini
 # Локальные заметки и черновики (не для GitHub)
 .E_plans_tasks/
 .cursor/plans/
+EARTHTY-BACKLOG.md
+ROADMAP.md
+docs/
+first_attemp/
 
 #Ini
 Instruction.ini

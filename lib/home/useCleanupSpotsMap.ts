@@ -10,6 +10,7 @@ import { computeCleanupCleaningRewards } from '../../features/cleanupSpots/clean
 import type { CleanupSpot, CleanupSpotKind, MapLatLng } from '../../features/cleanupSpots/cleanupSpot.types';
 import type { LocaleStrings } from '../i18n/locale-strings';
 import { getDistance } from '../shared/game-utils';
+import { mapRegionForCoordinate } from '../map/mapCameraConstants';
 import {
   captureCleanupPhoto,
   uploadProofPhoto,
@@ -159,14 +160,7 @@ export function useCleanupSpotsMap({
 
     const region =
       mapRegion ??
-      (location
-        ? {
-            latitude: location.latitude,
-            longitude: location.longitude,
-            latitudeDelta: 0.02,
-            longitudeDelta: 0.02,
-          }
-        : null);
+      (location ? mapRegionForCoordinate(location.latitude, location.longitude) : null);
     if (!region) return;
 
     if (fetchDebounceRef.current) {

@@ -16,7 +16,8 @@ type UseHomeMapLayerPropsArgs = {
   filteredQuests?: Quest[];
   activeSpawns: SpawnedCreature[];
   selectedSpawn: SpawnedCreature | null;
-  devBypassDistance: boolean;
+  resourceDistanceBypass: boolean;
+  creatureCareDistanceBypass: boolean;
   resourcesWater: number;
   feedCount: number;
   plastic: number;
@@ -40,6 +41,16 @@ type UseHomeMapLayerPropsArgs = {
   cleanupPlacementMode: boolean;
   cleanupDraftCoordinate: MapLatLng | null;
   cleanupDraftKind: CleanupSpotKind;
+  tutorialMapHandlers?: {
+    shouldAllowCreaturePress: (spawnId: string) => boolean;
+    shouldBlockNonTutorialMapInteractions: boolean;
+    allowFeedSpotsOnly?: boolean;
+    showTutorialTrash: boolean;
+    tutorialTrashCoordinate: { latitude: number; longitude: number } | null;
+    onTutorialTrashPress: () => void;
+    onCreatureMarkerPress: (spawnId: string) => void;
+  } | null;
+  storyQuestLayer?: HomeMapLayerProps['storyQuestLayer'];
 };
 
 export function useHomeMapLayerProps({
@@ -49,7 +60,8 @@ export function useHomeMapLayerProps({
   filteredQuests = EMPTY_FILTERED_QUESTS,
   activeSpawns,
   selectedSpawn,
-  devBypassDistance,
+  resourceDistanceBypass,
+  creatureCareDistanceBypass,
   resourcesWater,
   feedCount,
   plastic,
@@ -73,9 +85,15 @@ export function useHomeMapLayerProps({
   cleanupPlacementMode,
   cleanupDraftCoordinate,
   cleanupDraftKind,
+  tutorialMapHandlers = null,
+  storyQuestLayer = null,
 }: UseHomeMapLayerPropsArgs): HomeMapLayerProps {
   const onCreatureSpawnPress = useCallback(
     (creature: Creature, spawn: SpawnedCreature) => {
+      if (tutorialMapHandlers && !tutorialMapHandlers.shouldAllowCreaturePress(spawn.spawnId)) {
+        return;
+      }
+      tutorialMapHandlers?.onCreatureMarkerPress(spawn.spawnId);
       setSelectedCreature(creature);
       setSelectedSpawn(spawn);
       setCareDiary((prev) =>
@@ -85,7 +103,15 @@ export function useHomeMapLayerProps({
         })
       );
     },
-    [setCareDiary, setSelectedCreature, setSelectedSpawn]
+    [setCareDiary, setSelectedCreature, setSelectedSpawn, tutorialMapHandlers]
+  );
+
+  const onCleanupSpotPressWrapped = useCallback(
+    (spot: CleanupSpot) => {
+      if (tutorialMapHandlers?.shouldBlockNonTutorialMapInteractions) return;
+      onCleanupSpotPress(spot);
+    },
+    [onCleanupSpotPress, tutorialMapHandlers]
   );
 
   return useMemo(
@@ -96,7 +122,8 @@ export function useHomeMapLayerProps({
       filteredQuests,
       activeSpawns,
       selectedSpawn,
-      devBypassDistance,
+      resourceDistanceBypass,
+      creatureCareDistanceBypass,
       resourcesWater,
       feedCount,
       plastic,
@@ -114,10 +141,12 @@ export function useHomeMapLayerProps({
       onCreatureSpawnPress,
       cleanupSpots,
       selectedCleanupSpotId,
-      onCleanupSpotPress,
+      onCleanupSpotPress: onCleanupSpotPressWrapped,
       cleanupPlacementMode,
       cleanupDraftCoordinate,
       cleanupDraftKind,
+      tutorialMapHandlers,
+      storyQuestLayer,
     }),
     [
       t,
@@ -126,7 +155,8 @@ export function useHomeMapLayerProps({
       filteredQuests,
       activeSpawns,
       selectedSpawn,
-      devBypassDistance,
+      resourceDistanceBypass,
+      creatureCareDistanceBypass,
       resourcesWater,
       feedCount,
       plastic,
@@ -144,10 +174,12 @@ export function useHomeMapLayerProps({
       onCreatureSpawnPress,
       cleanupSpots,
       selectedCleanupSpotId,
-      onCleanupSpotPress,
+      onCleanupSpotPressWrapped,
       cleanupPlacementMode,
       cleanupDraftCoordinate,
       cleanupDraftKind,
+      tutorialMapHandlers,
+      storyQuestLayer,
     ]
   );
 }

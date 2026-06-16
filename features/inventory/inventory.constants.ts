@@ -16,12 +16,15 @@ export const ITEM_CATEGORY: Record<InventoryItemId, InventoryCategory> = {
   scale: 'quest_items',
   petal: 'quest_items',
   seed: 'quest_items',
+  e_parts: 'quest_items',
 
   flowerpot: 'crafted',
   paper_lantern: 'crafted',
   eco_seed: 'crafted',
   compost_brick: 'crafted',
   mosaic_tile: 'crafted',
+  galleys_tail: 'crafted',
+  flora_drone: 'crafted',
 };
 
 export const INVENTORY_CATEGORIES: InventoryCategory[] = [

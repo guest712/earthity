@@ -14,11 +14,11 @@ export default function DomScreen() {
     lang,
     filteredQuests,
     lockedQuests,
+    cooldownQuests,
     drops,
     selected,
     setSelected,
     questFlow,
-    setCompleted,
   } = useDomQuestScreen();
 
   return (
@@ -64,9 +64,9 @@ export default function DomScreen() {
             lang={lang}
             filteredQuests={filteredQuests}
             lockedQuests={lockedQuests}
+            cooldownQuests={cooldownQuests}
             drops={drops}
             onQuestCardPress={questFlow.handleQuestCardPress}
-            onClearCompletedQuests={() => setCompleted([])}
           />
         </View>
       )}

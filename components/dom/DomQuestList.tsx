@@ -1,9 +1,11 @@
 import React from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 
+import { formatHomeQuestCooldownLabel } from '../../features/quests/homeQuestCooldowns';
 import { DROP_INFO } from '../../lib/shared/game-engine';
 import type { LocaleStrings } from '../../lib/i18n/locale-strings';
 import type { DropId, LanguageCode, Quest } from '../../lib/shared/types';
+import type { HomeQuestCooldownEntry } from '../../lib/home/useHomeQuestLists';
 import { homeScreenStyles as styles } from '../home/homeScreen.styles';
 
 type Props = {
@@ -11,9 +13,9 @@ type Props = {
   lang: LanguageCode;
   filteredQuests: Quest[];
   lockedQuests: Quest[];
+  cooldownQuests: HomeQuestCooldownEntry[];
   drops: Partial<Record<DropId, number>>;
   onQuestCardPress: (q: Quest) => void;
-  onClearCompletedQuests: () => void;
 };
 
 export default function DomQuestList({
@@ -21,9 +23,9 @@ export default function DomQuestList({
   lang,
   filteredQuests,
   lockedQuests,
+  cooldownQuests,
   drops,
   onQuestCardPress,
-  onClearCompletedQuests,
 }: Props) {
   return (
     <ScrollView style={styles.list} contentContainerStyle={{ paddingBottom: 24 }}>
@@ -40,17 +42,39 @@ export default function DomQuestList({
           <Text style={styles.cardReward}>+{q.reward}🪙</Text>
         </TouchableOpacity>
       ))}
-      {filteredQuests.length === 0 && lockedQuests.length === 0 && (
-        <View style={{ alignItems: 'center', marginTop: 24, gap: 16 }}>
-          <Text style={styles.empty}>{t.domQuestsAllDone}</Text>
-          <TouchableOpacity
-            style={{ padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#1e3020' }}
-            onPress={onClearCompletedQuests}
-          >
-            <Text style={styles.newQuestsText}>{t.newQuests}</Text>
-          </TouchableOpacity>
+
+      {filteredQuests.length === 0 && cooldownQuests.length > 0 && (
+        <View style={{ alignItems: 'center', marginTop: 16, marginBottom: 8, paddingHorizontal: 12 }}>
+          <Text style={[styles.empty, { textAlign: 'center' }]}>{t.domQuestsAllDoneTimers}</Text>
         </View>
       )}
+
+      {cooldownQuests.length > 0 && (
+        <>
+          <Text style={[styles.sectionTitle, { marginTop: 8, color: 'rgba(255,255,255,0.45)' }]}>
+            ⏳ {t.domQuestsOnCooldown}
+          </Text>
+          {cooldownQuests.map(({ quest, remainingMs }) => (
+            <View key={quest.id} style={styles.cardLocked}>
+              <Text style={styles.cardEmoji}>{quest.emoji}</Text>
+              <View style={styles.cardBody}>
+                <Text style={styles.cardTitleLocked}>{quest.title[lang]}</Text>
+                <Text style={styles.cardDesc}>
+                  {formatHomeQuestCooldownLabel(remainingMs, t)}
+                </Text>
+              </View>
+              <Text style={styles.cardRewardLocked}>+{quest.reward}🪙</Text>
+            </View>
+          ))}
+        </>
+      )}
+
+      {filteredQuests.length === 0 && lockedQuests.length === 0 && cooldownQuests.length === 0 && (
+        <View style={{ alignItems: 'center', marginTop: 24 }}>
+          <Text style={styles.empty}>{t.domQuestsAllDone}</Text>
+        </View>
+      )}
+
       {lockedQuests.length > 0 && (
         <>
           <Text style={[styles.sectionTitle, { marginTop: 12, color: 'rgba(255,255,255,0.25)' }]}>
