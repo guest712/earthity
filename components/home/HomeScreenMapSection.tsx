@@ -1,12 +1,27 @@
-import React, { type RefObject, useCallback, useMemo } from 'react';
+import React, {
+  type RefObject,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { ImageRequireSource, ImageURISource } from 'react-native';
-import { Platform, ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import {
+  Platform,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import type MapView from 'react-native-maps';
 import type { MapPressEvent, Region } from 'react-native-maps';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { CleanupSpotKind } from '../../features/cleanupSpots/cleanupSpot.types';
 import type { LocaleStrings } from '../../lib/i18n/locale-strings';
 import type { ARObject } from '../map/mapAR.types';
+import type { UserLocationSource } from '../../features/location/useLocationState';
 import MapARSceneGate from '../map/MapARSceneGate';
 import WorldMap from '../map/WorldMap';
 import HomeMapControls from './HomeMapControls';
@@ -16,25 +31,44 @@ import HomeMapLayer, { type HomeMapLayerProps } from './HomeMapLayer';
 import CleanupPlacementPanel from './CleanupPlacementPanel';
 import StoryHintBanner from '../story/StoryHintBanner';
 import { mapRegionForCoordinate } from '../../lib/map/mapCameraConstants';
+import { mapStyleForSolarCycle } from '../../lib/map/solarMapStyle';
+import { useSolarCycle } from '../../lib/world/useSolarCycle';
+import { appToast } from '../../lib/ui/appAlert';
+import {
+  applySolarPreview,
+  type SolarPreviewMode,
+} from '../../lib/world/solarCycle';
+import MapAtmosphereOverlay from '../map/MapAtmosphereOverlay';
+import EarthityMapLibreGate from '../map/EarthityMapLibreGate';
+import type { MapLibreProjectionAdapter } from '../map/earthityMapLibreProps';
+import EarthityLoadingLoop from '../loading/EarthityLoadingLoop';
 import { homeScreenStyles as styles, HOME_MAP_CHROME_PADDING } from './homeScreen.styles';
 
-const HOME_MAP_HEIGHT_MIN = 284;
-const HOME_MAP_HEIGHT_MAX = 400;
-const HOME_MAP_SCREEN_FRACTION = 0.42;
-
 export type HomeScreenMapSectionProps = {
+  hud?: ReactNode;
   mapRef: RefObject<MapView | null>;
   mapTileStyle: 'standard' | 'satellite';
   mapMode: '2D' | '3D_Tilt';
+  mapEngine: 'google' | 'maplibre';
+  solarPreviewMode?: SolarPreviewMode;
+  deviceHeading: number | null;
   isAutoCompassCurrentModeEnabled: boolean;
   autoCompass2DEnabled: boolean;
   autoCompass3DEnabled: boolean;
   location: { latitude: number; longitude: number } | null;
+  locationSource: UserLocationSource;
   userAvatarSource: ImageRequireSource | ImageURISource;
   userAvatarId: string;
   homeMapLayerProps: HomeMapLayerProps;
   storyHintText?: string | null;
   storyNudgeText?: string | null;
+  showMapControls?: boolean;
+  showResourceStrip?: boolean;
+  showCreateQuest?: boolean;
+  showActiveBuffs?: boolean;
+  isObscured?: boolean;
+  /** A full-screen scene (home) covers the map completely — idle everything. */
+  isCovered?: boolean;
   onSelectStandardMap: () => void;
   onSelectSatelliteMap: () => void;
   onToggle2D3D: () => void;
@@ -70,14 +104,20 @@ export type HomeScreenMapSectionProps = {
 };
 
 export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
+  const insets = useSafeAreaInsets();
   const {
+    hud,
     mapRef,
     mapTileStyle,
     mapMode,
+    mapEngine,
+    solarPreviewMode = 'real',
+    deviceHeading,
     isAutoCompassCurrentModeEnabled,
     autoCompass2DEnabled,
     autoCompass3DEnabled,
     location,
+    locationSource,
     userAvatarSource,
     userAvatarId,
     homeMapLayerProps,
@@ -111,6 +151,12 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
     onCancelPlacement,
     storyHintText,
     storyNudgeText,
+    showMapControls = true,
+    showResourceStrip = true,
+    showCreateQuest = true,
+    showActiveBuffs = true,
+    isObscured = false,
+    isCovered = false,
   } = props;
 
   const handleMapPress = useCallback(
@@ -122,60 +168,140 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
     [cleanupPlacementMode, onMapPressPlacement]
   );
 
-  const { height: windowHeight } = useWindowDimensions();
-  const mapHeight = useMemo(() => {
-    const fromScreen = Math.round(windowHeight * HOME_MAP_SCREEN_FRACTION);
-    return Math.min(HOME_MAP_HEIGHT_MAX, Math.max(HOME_MAP_HEIGHT_MIN, fromScreen));
-  }, [windowHeight]);
+  const hasLocation = location != null;
+  const [mapRenderPhase, setMapRenderPhase] = useState<0 | 1 | 2>(0);
+  const liveSolarCycle = useSolarCycle(location?.latitude, location?.longitude);
+  const solarCycle = useMemo(
+    () => applySolarPreview(liveSolarCycle, solarPreviewMode),
+    [liveSolarCycle, solarPreviewMode]
+  );
+  const solarMapStyle = useMemo(() => mapStyleForSolarCycle(solarCycle), [solarCycle]);
+  const [cameraHeadingDeg, setCameraHeadingDeg] = useState(0);
+  const [mapLibreRecenterTick, setMapLibreRecenterTick] = useState(0);
+  const mapLibreProjectionRef = useRef<MapLibreProjectionAdapter | null>(null);
+
+  const handleCameraHeadingChange = useCallback(
+    (heading: number) => {
+      if (!Number.isFinite(heading)) return;
+      const normalizedHeading = ((heading % 360) + 360) % 360;
+      if (mapCameraHeadingRef) mapCameraHeadingRef.current = normalizedHeading;
+      setCameraHeadingDeg((previousHeading) => {
+        const shortestDelta =
+          ((normalizedHeading - previousHeading + 540) % 360) - 180;
+        return Math.abs(shortestDelta) >= 0.5
+          ? normalizedHeading
+          : previousHeading;
+      });
+    },
+    [mapCameraHeadingRef]
+  );
+
+  useEffect(() => {
+    if (isObscured) return;
+    const syncHeading = () => {
+      const heading = mapCameraHeadingRef?.current;
+      if (typeof heading === 'number' && Number.isFinite(heading)) {
+        setCameraHeadingDeg((prev) => (Math.abs(prev - heading) > 1.5 ? heading : prev));
+      }
+    };
+    syncHeading();
+    const id = setInterval(syncHeading, 800);
+    return () => clearInterval(id);
+  }, [isObscured, mapCameraHeadingRef]);
+
+  useEffect(() => {
+    if (!hasLocation) return;
+    const gameplayTimer = setTimeout(() => setMapRenderPhase(1), 120);
+    const richTimer = setTimeout(() => setMapRenderPhase(2), 650);
+    return () => {
+      clearTimeout(gameplayTimer);
+      clearTimeout(richTimer);
+    };
+  }, [hasLocation]);
 
   const initialRegion = useMemo(
     () =>
       location
         ? mapRegionForCoordinate(location.latitude, location.longitude)
         : null,
-    [location?.latitude, location?.longitude]
+    [location]
   );
 
   return (
-    <>
-      <HomeMapControls
-        mapTileStyle={mapTileStyle}
-        mapMode={mapMode}
-        isAutoCompassCurrentModeEnabled={isAutoCompassCurrentModeEnabled}
-        autoCompass2DEnabled={autoCompass2DEnabled}
-        autoCompass3DEnabled={autoCompass3DEnabled}
-        hasLocation={location != null}
-        onSelectStandardMap={onSelectStandardMap}
-        onSelectSatelliteMap={onSelectSatelliteMap}
-        onToggle2D3D={onToggle2D3D}
-        onToggleAutoCompass={onToggleAutoCompass}
-        onRecenter={onRecenter}
-      />
-
+    <View style={styles.mapShell}>
       <View
-        style={[styles.mapWrapper, { height: mapHeight }]}
+        style={[
+          styles.mapWrapper,
+          { backgroundColor: `rgb(${solarCycle.colors.skyTop.join(',')})` },
+        ]}
         onLayout={onMapLayoutReady}
       >
-        {initialRegion ? (
-          <WorldMap
-            ref={mapRef}
-            style={styles.mapInner}
-            initialRegion={initialRegion}
-            mapTileStyle={mapTileStyle}
-            mapChromePadding={HOME_MAP_CHROME_PADDING}
-            userLocation={location}
-            userAvatarSource={userAvatarSource}
-            userAvatarId={userAvatarId}
-            hideUserMarker={hideUserMarker}
-            onRegionChange={onMapRegionChange}
-            onRegionChangeComplete={onMapRegionChangeComplete}
-            onMapReady={onMapLayoutReady}
-            onPress={cleanupPlacementMode ? handleMapPress : undefined}
-          >
-            <HomeMapLayer {...homeMapLayerProps} arCreatureSpawnIds={arCreatureSpawnIds} />
-          </WorldMap>
+        {initialRegion && location ? (
+          mapEngine === 'maplibre' ? (
+            <EarthityMapLibreGate
+              location={location}
+              userAvatarSource={userAvatarSource}
+              userAvatarId={userAvatarId}
+              mapMode={mapMode}
+              deviceHeading={deviceHeading}
+              autoCompass2DEnabled={autoCompass2DEnabled}
+              autoCompass3DEnabled={autoCompass3DEnabled}
+              solarCycle={solarCycle}
+              homeMapLayerProps={homeMapLayerProps}
+              arCreatureSpawnIds={mapMode === '3D_Tilt' ? arCreatureSpawnIds ?? [] : []}
+              hideUserMarker={hideUserMarker ?? false}
+              isObscured={isObscured}
+              isCovered={isCovered}
+              mapRenderPhase={mapRenderPhase}
+              mapLatitudeDelta={mapRegion?.latitudeDelta ?? initialRegion.latitudeDelta}
+              recenterTick={mapLibreRecenterTick}
+              onMapReady={onMapLayoutReady}
+              onRegionChange={() => onMapRegionChange?.(mapRegion ?? initialRegion)}
+              onCameraHeadingChange={handleCameraHeadingChange}
+              onRegionChangeComplete={onMapRegionChangeComplete}
+              onMapPress={cleanupPlacementMode ? onMapPressPlacement : undefined}
+              projectionRef={mapLibreProjectionRef}
+            />
+          ) : (
+            <WorldMap
+              ref={mapRef}
+              style={styles.mapInner}
+              initialRegion={initialRegion}
+              mapTileStyle={mapTileStyle}
+              customMapStyle={solarMapStyle}
+              mapChromePadding={HOME_MAP_CHROME_PADDING}
+              userLocation={location}
+              userAvatarSource={userAvatarSource}
+              userAvatarId={userAvatarId}
+              hideUserMarker={hideUserMarker}
+              isObscured={isObscured}
+              onRegionChange={onMapRegionChange}
+              onRegionChangeComplete={onMapRegionChangeComplete}
+              onMapReady={onMapLayoutReady}
+              onPress={cleanupPlacementMode ? handleMapPress : undefined}
+            >
+              <HomeMapLayer
+                {...homeMapLayerProps}
+                arCreatureSpawnIds={
+                  mapMode === '3D_Tilt' ? arCreatureSpawnIds : []
+                }
+                mapRenderPhase={mapRenderPhase}
+                mapLatitudeDelta={mapRegion?.latitudeDelta ?? initialRegion.latitudeDelta}
+              />
+            </WorldMap>
+          )
         ) : (
-          <View style={styles.mapInner} />
+          <View style={[styles.mapInner, styles.mapLoading]}>
+            <EarthityLoadingLoop
+              label={
+                locationSource === 'denied'
+                ? placementT.mapLocationDenied
+                : locationSource === 'unavailable'
+                  ? placementT.mapLocationUnavailable
+                  : placementT.mapLocatingUser
+              }
+            />
+          </View>
         )}
         {storyHintText ? <StoryHintBanner text={storyHintText} /> : null}
         {storyNudgeText ? (
@@ -209,46 +335,82 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
             onCancel={onCancelPlacement}
           />
         ) : null}
-        {mapArObjects.length > 0 ? (
+        {mapMode === '3D_Tilt' && mapArObjects.length > 0 ? (
           <MapARSceneGate
-            mapRef={mapRef}
+            mapRef={
+              mapEngine === 'maplibre'
+                ? (mapLibreProjectionRef as unknown as RefObject<MapView | null>)
+                : mapRef
+            }
             objects={mapArObjects}
             mapMode={mapMode}
             mapRegion={mapRegion}
             regionTickRef={mapRegionTickRef}
             mapCameraHeadingRef={mapCameraHeadingRef}
+            paused={isObscured}
           />
         ) : null}
-        <MapActiveBuffsOverlay />
-        <TouchableOpacity
-          style={[
-            styles.cleanupReportBtn,
-            cleanupPlacementMode && styles.cleanupReportBtnActive,
-          ]}
-          onPress={onPressReportCleanup}
-          disabled={isCleanupSubmitting}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.cleanupReportBtnText}>📍</Text>
-        </TouchableOpacity>
-        <View
-          style={[styles.mapResourceOverlay, Platform.OS === 'android' && { elevation: 8 }]}
-          pointerEvents="box-none"
-        >
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            nestedScrollEnabled
-            keyboardShouldPersistTaps="handled"
-            style={styles.mapResourceOverlayScroll}
-            contentContainerStyle={styles.mapResourceOverlayScrollContent}
+        {hasLocation && !isObscured ? (
+          <MapAtmosphereOverlay
+            cycle={solarCycle}
+            mapMode={mapMode}
+            cameraHeadingDeg={cameraHeadingDeg}
+          />
+        ) : null}
+        {!cleanupPlacementMode ? hud : null}
+        {!cleanupPlacementMode && showMapControls ? (
+          <HomeMapControls
+            mapTileStyle={mapTileStyle}
+            mapMode={mapMode}
+            isAutoCompassCurrentModeEnabled={isAutoCompassCurrentModeEnabled}
+            autoCompass2DEnabled={autoCompass2DEnabled}
+            autoCompass3DEnabled={autoCompass3DEnabled}
+            hasLocation={location != null}
+            onSelectStandardMap={onSelectStandardMap}
+            onSelectSatelliteMap={
+              mapEngine === 'maplibre'
+                ? () => appToast('Спутниковый источник для MapLibre ещё не подключён.')
+                : onSelectSatelliteMap
+            }
+            onToggle2D3D={onToggle2D3D}
+            onToggleAutoCompass={onToggleAutoCompass}
+            onRecenter={
+              mapEngine === 'maplibre'
+                ? () => setMapLibreRecenterTick((tick) => tick + 1)
+                : onRecenter
+            }
+          />
+        ) : null}
+        {showActiveBuffs && !isObscured ? <MapActiveBuffsOverlay /> : null}
+        {!cleanupPlacementMode && showCreateQuest ? (
+          <TouchableOpacity
+            style={[
+              styles.cleanupReportBtn,
+              { bottom: Math.max(18, insets.bottom + 14) },
+            ]}
+            onPress={onPressReportCleanup}
+            disabled={isCleanupSubmitting}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={placementT.cleanupReportBtn}
           >
-            <View style={styles.mapResourcesChipsShell}>
-              <HomeResourceStrip {...resourceStrip} style={styles.resourcesStripOnMap} />
-            </View>
-          </ScrollView>
-        </View>
+            <Text style={styles.cleanupReportBtnIcon}>＋</Text>
+            <Text style={styles.cleanupReportBtnText}>{placementT.cleanupReportBtn}</Text>
+          </TouchableOpacity>
+        ) : null}
+        {!cleanupPlacementMode && showResourceStrip ? (
+          <View
+            style={[styles.mapResourceOverlay, Platform.OS === 'android' && { elevation: 8 }]}
+            pointerEvents="box-none"
+          >
+            <HomeResourceStrip
+              {...resourceStrip}
+              collapsible
+              style={styles.resourcesStripOnMap}
+            />
+          </View>
+        ) : null}
       </View>
-    </>
+    </View>
   );
 }

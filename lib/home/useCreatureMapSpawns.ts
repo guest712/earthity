@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { RARE_MAP_CREATURE_IDS } from '../../features/creatures/rareSpawn.constants';
+import { getRareCreatureSpawnChance } from '../../features/crafting/consumables';
 import {
   CREATURE_MAP_TARGET_COUNT,
   CREATURE_SPAWN_MAX_RADIUS_M,
@@ -14,9 +16,13 @@ import {
   pruneCreatureSpawns,
   shouldRefreshCreatureSpawns,
 } from '../shared/game-engine';
-import type { CreatureMapSpawnsSave, SpawnedCreature } from '../shared/types';
+import type { ActiveBuffsSave, CreatureMapSpawnsSave, SpawnedCreature } from '../shared/types';
 
-export function useCreatureMapSpawns(location: { latitude: number; longitude: number } | null) {
+export function useCreatureMapSpawns(
+  location: { latitude: number; longitude: number } | null,
+  activeBuffs: ActiveBuffsSave = {},
+  isHydrated = true
+) {
   const [activeSpawns, setActiveSpawns] = useState<SpawnedCreature[]>([]);
   const [lastSpawnCenter, setLastSpawnCenter] = useState<{ latitude: number; longitude: number } | null>(
     null
@@ -24,12 +30,19 @@ export function useCreatureMapSpawns(location: { latitude: number; longitude: nu
   const [lastSpawnRefreshAt, setLastSpawnRefreshAt] = useState(0);
   const lastSpawnCenterRef = useRef<{ latitude: number; longitude: number } | null>(null);
   const lastSpawnRefreshAtRef = useRef(0);
+  const activeBuffsRef = useRef(activeBuffs);
 
   useEffect(() => {
-    if (!location) return;
+    activeBuffsRef.current = activeBuffs;
+  }, [activeBuffs]);
+
+  useEffect(() => {
+    if (!location || !isHydrated) return;
 
     const now = Date.now();
     let shouldUpdateSpawnMeta = false;
+    const mapCreatureIds = CREATURES.filter((c) => !c.storyOnly).map((c) => c.id);
+    const rareSpawnChance = getRareCreatureSpawnChance(activeBuffsRef.current, now);
 
     setActiveSpawns((prev) => {
       const cleaned = pruneCreatureSpawns({
@@ -60,13 +73,15 @@ export function useCreatureMapSpawns(location: { latitude: number; longitude: nu
           ? generateCreatureSpawnsSpread({
               baseLatitude: location.latitude,
               baseLongitude: location.longitude,
-              creatureIds: CREATURES.filter((c) => !c.storyOnly).map((c) => c.id),
+              creatureIds: mapCreatureIds,
               existingSpawns: cleaned,
               count: missingCount,
               minRadiusMeters: CREATURE_SPAWN_MIN_RADIUS_M,
               maxRadiusMeters: CREATURE_SPAWN_MAX_RADIUS_M,
               minGapMeters: CREATURE_SPAWN_MIN_GAP_M,
               maxAttemptsPerSpawn: 24,
+              rareCreatureIds: [...RARE_MAP_CREATURE_IDS],
+              rareSpawnChance,
               now,
             })
           : [];
@@ -88,7 +103,7 @@ export function useCreatureMapSpawns(location: { latitude: number; longitude: nu
       setLastSpawnCenter(center);
       setLastSpawnRefreshAt(now);
     }
-  }, [location]);
+  }, [location, activeBuffs, isHydrated, activeSpawns.length]);
 
   const hydrateCreatureMapSpawns = useCallback((snapshot: CreatureMapSpawnsSave) => {
     setActiveSpawns(snapshot.activeSpawns);

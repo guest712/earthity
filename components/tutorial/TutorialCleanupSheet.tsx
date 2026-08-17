@@ -2,6 +2,7 @@ import React from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import type { LocaleStrings } from '../../lib/i18n/locale-strings';
+import { DevToolsLayer } from '../../lib/dev/DevToolsHostContext';
 
 type Props = {
   visible: boolean;
@@ -14,30 +15,33 @@ type Props = {
 export default function TutorialCleanupSheet({ visible, t, isSubmitting, onClose, onConfirm }: Props) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
-          <Text style={styles.emoji}>🗑️</Text>
-          <Text style={styles.title}>{t.tutorialCleanupSheetTitle}</Text>
-          <Text style={styles.body}>{t.tutorialCleanupSheetBody}</Text>
-          <Text style={styles.reward}>{t.tutorialCleanupSheetReward}</Text>
+      <View style={{ flex: 1 }}>
+        <Pressable style={styles.backdrop} onPress={onClose}>
+          <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
+            <Text style={styles.emoji}>🗑️</Text>
+            <Text style={styles.title}>{t.tutorialCleanupSheetTitle}</Text>
+            <Text style={styles.body}>{t.tutorialCleanupSheetBody}</Text>
+            <Text style={styles.reward}>{t.tutorialCleanupSheetReward}</Text>
 
-          <TouchableOpacity
-            style={[styles.confirmBtn, isSubmitting && styles.confirmBtnDisabled]}
-            onPress={onConfirm}
-            disabled={isSubmitting}
-          >
-            {isSubmitting ? (
-              <ActivityIndicator color="#0c120c" />
-            ) : (
-              <Text style={styles.confirmBtnText}>{t.tutorialCleanupSheetConfirm}</Text>
-            )}
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.confirmBtn, isSubmitting && styles.confirmBtnDisabled]}
+              onPress={onConfirm}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? (
+                <ActivityIndicator color="#0c120c" />
+              ) : (
+                <Text style={styles.confirmBtnText}>{t.tutorialCleanupSheetConfirm}</Text>
+              )}
+            </TouchableOpacity>
 
-          <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
-            <Text style={styles.cancelText}>{t.back}</Text>
-          </TouchableOpacity>
+            <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
+              <Text style={styles.cancelText}>{t.back}</Text>
+            </TouchableOpacity>
+          </Pressable>
         </Pressable>
-      </Pressable>
+        <DevToolsLayer />
+      </View>
     </Modal>
   );
 }

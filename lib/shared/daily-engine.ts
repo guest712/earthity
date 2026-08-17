@@ -49,11 +49,16 @@ function pickN<T>(items: T[], n: number, rand: () => number): T[] {
 }
 
 export function generateDailyQuests(
-  date: string = getLocalDayKey()
+  date: string = getLocalDayKey(),
+  allowedKinds?: readonly DailyQuestKind[]
 ): DailyQuestsSave {
   const rand = mulberry32(djb2(date));
+  const allowed = allowedKinds ? new Set(allowedKinds) : null;
+  const templates = allowed
+    ? DAILY_QUEST_TEMPLATES.filter((template) => allowed.has(template.kind))
+    : DAILY_QUEST_TEMPLATES;
   const picked = pickN<DailyQuestTemplate>(
-    DAILY_QUEST_TEMPLATES,
+    templates,
     DAILY_QUESTS_PER_DAY,
     rand
   );
@@ -71,10 +76,18 @@ export function generateDailyQuests(
 /** Rotate or initialise. Returns new state if it changed, otherwise the same ref. */
 export function ensureDailyQuestsForToday(
   state: DailyQuestsSave | null,
-  today: string = getLocalDayKey()
+  today: string = getLocalDayKey(),
+  allowedKinds?: readonly DailyQuestKind[]
 ): DailyQuestsSave {
-  if (state && state.date === today) return state;
-  return generateDailyQuests(today);
+  const allowed = allowedKinds ? new Set(allowedKinds) : null;
+  if (
+    state &&
+    state.date === today &&
+    (!allowed || state.quests.every((quest) => allowed.has(quest.kind)))
+  ) {
+    return state;
+  }
+  return generateDailyQuests(today, allowedKinds);
 }
 
 export function incrementDailyQuestProgress(

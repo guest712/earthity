@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 
 import type { CareDiaryEntry, CreatureMapSpawnsSave, EarthitySave } from '../shared/types';
+import type { FirstAnomalyStorySave } from '../shared/storyQuest.types';
 
 export type SyncHomeBootstrapFromSaveOps = {
   setDobri: Dispatch<SetStateAction<number>>;
@@ -16,6 +17,7 @@ export type SyncHomeBootstrapFromSaveOps = {
   setPetDeeds: Dispatch<SetStateAction<number>>;
   setTestDeeds: Dispatch<SetStateAction<number>>;
   setCareDiary: Dispatch<SetStateAction<CareDiaryEntry[]>>;
+  setFirstAnomalyStory: Dispatch<SetStateAction<FirstAnomalyStorySave>>;
   hydrateResourceRespawnUntil: (map: Record<string, number> | undefined | null) => void;
   hydrateCreatureMapSpawns: (snapshot: CreatureMapSpawnsSave) => void;
 };
@@ -38,6 +40,7 @@ export function syncHomeBootstrapFromEarthitySave(
   ops.setPetDeeds(save.petDeeds);
   ops.setTestDeeds(save.testDeeds);
   ops.setCareDiary(save.careDiary);
+  ops.setFirstAnomalyStory(save.storyQuests.firstAnomaly);
   ops.hydrateResourceRespawnUntil(save.resourceRespawnUntil);
   ops.hydrateCreatureMapSpawns(save.creatureMapSpawns);
 }

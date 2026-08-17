@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetState
 
 import { CREATURES } from '../../features/creatures/creature.constants';
 import type { LocaleStrings } from '../i18n/locale-strings';
-import type { BumblebeeStorySave } from '../../features/storyQuests/storyQuest.types';
-import type { CareDiaryEntry, SpawnedCreature } from '../shared/types';
+import type { BumblebeeStorySave } from '../../lib/shared/storyQuest.types';
+import type { ActiveBuffsSave, CareDiaryEntry, SpawnedCreature } from '../shared/types';
 import { registerCreatureSeen } from '../shared/game-engine';
 import {
   completeBumblebeeTap,
@@ -14,7 +14,11 @@ import {
   pruneExpiredBumblebeeSpawn,
   rollBumblebeeSpawn,
 } from '../../features/storyQuests/bumblebee/bumblebee.logic';
-import { BUMBLEBEE_CREATURE_ID } from '../../features/storyQuests/bumblebee/bumblebee.constants';
+import { resolveStorySpawnChance } from '../../features/crafting/consumables';
+import {
+  BUMBLEBEE_CREATURE_ID,
+  BUMBLEBEE_SPAWN_CHANCE,
+} from '../../features/storyQuests/bumblebee/bumblebee.constants';
 
 type Location = { latitude: number; longitude: number };
 
@@ -29,6 +33,7 @@ type Args = {
   isHydrated: boolean;
   creatureCareDistanceBypass: boolean;
   lastSpawnRefreshAt: number;
+  activeBuffs: ActiveBuffsSave;
   t: LocaleStrings;
 };
 
@@ -55,6 +60,7 @@ export function useBumblebeeStoryQuest({
   isHydrated,
   creatureCareDistanceBypass,
   lastSpawnRefreshAt,
+  activeBuffs,
   t,
 }: Args): BumblebeeStoryViewModel {
   const [tapSheetOpen, setTapSheetOpen] = useState(false);
@@ -80,9 +86,11 @@ export function useBumblebeeStoryQuest({
         activeSpawns,
         careDiary,
         tutorialCompleted,
+        spawnChance: resolveStorySpawnChance(BUMBLEBEE_SPAWN_CHANCE, activeBuffs),
       })
     );
   }, [
+    activeBuffs,
     activeSpawns,
     bumblebeeStory.stage,
     careDiary,

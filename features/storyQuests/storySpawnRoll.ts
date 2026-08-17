@@ -1,4 +1,5 @@
-import type { StoryQuestsSave } from './storyQuest.types';
+import type { StoryQuestsSave } from '../../lib/shared/storyQuest.types';
+import { rollOiledCrowSpawn } from './oiledCrow/oiledCrow.logic';
 import { rollRaccoonSitSpawn } from './raccoonSit/raccoonSit.logic';
 import { rollWhiteFoxSpawn } from './whiteFox/whiteFox.logic';
 
@@ -32,5 +33,20 @@ export function rollStoryQuestSpawns(params: {
     now,
   });
 
-  return { whiteFox, raccoonSit, bumblebee: storyQuests.bumblebee, animon: storyQuests.animon };
+  const oiledCrow = rollOiledCrowSpawn({
+    save: storyQuests.oiledCrow,
+    baseLatitude,
+    baseLongitude,
+    tutorialCompleted,
+    now,
+  });
+
+  return {
+    firstAnomaly: storyQuests.firstAnomaly,
+    whiteFox,
+    raccoonSit,
+    bumblebee: storyQuests.bumblebee,
+    animon: storyQuests.animon,
+    oiledCrow,
+  };
 }

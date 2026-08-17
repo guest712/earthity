@@ -2,7 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Image, View, type ImageSourcePropType } from 'react-native';
 import { Marker } from 'react-native-maps';
 
-import { CREATURE_MAP_MARKER_SIZE_DP } from '../../features/creatures/creatureMapSpawn.constants';
+import {
+  CREATURE_MAP_MARKER_SIZE_DP,
+  MAP_LAYER_Z_INDEX,
+  MAP_MARKER_DIMMED_OPACITY,
+} from '../../lib/map/mapMarker.constants';
 
 const MARKER_IMAGE_SIZE = CREATURE_MAP_MARKER_SIZE_DP;
 
@@ -13,15 +17,26 @@ export default function CreatureMapMarker(props: {
   onPress: () => void;
   /** Native `Marker.image` tap target when creature GLB is in `MapARScene`. */
   hitboxOnly?: boolean;
+  dimmed?: boolean;
+  zIndex?: number;
 }) {
-  const { coordinate, image, onPress, hitboxOnly = false } = props;
+  const {
+    coordinate,
+    image,
+    onPress,
+    hitboxOnly = false,
+    dimmed = false,
+    zIndex = MAP_LAYER_Z_INDEX.creature,
+  } = props;
   const [tracksViewChanges, setTracksViewChanges] = useState(true);
 
   useEffect(() => {
     setTracksViewChanges(true);
     const t = setTimeout(() => setTracksViewChanges(false), hitboxOnly ? 400 : 600);
     return () => clearTimeout(t);
-  }, [hitboxOnly, image]);
+  }, [hitboxOnly, image, dimmed]);
+
+  const markerOpacity = dimmed ? MAP_MARKER_DIMMED_OPACITY : 1;
 
   if (hitboxOnly) {
     return (
@@ -30,6 +45,7 @@ export default function CreatureMapMarker(props: {
         anchor={{ x: 0.5, y: 0.5 }}
         tracksViewChanges={false}
         onPress={onPress}
+        zIndex={zIndex}
       >
         <View
           style={{
@@ -48,8 +64,9 @@ export default function CreatureMapMarker(props: {
       anchor={{ x: 0.5, y: 0.5 }}
       tracksViewChanges={tracksViewChanges}
       onPress={onPress}
+      zIndex={zIndex}
     >
-      <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ alignItems: 'center', justifyContent: 'center', opacity: markerOpacity }}>
         <Image
           source={image}
           style={{ width: MARKER_IMAGE_SIZE, height: MARKER_IMAGE_SIZE }}

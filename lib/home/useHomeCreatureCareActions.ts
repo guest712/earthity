@@ -9,6 +9,7 @@ import {
   rollCreatureDrop,
 } from '../shared/game-engine';
 import { getDistance } from '../shared/game-utils';
+import { appToast } from '../ui/appAlert';
 import type { LocaleStrings } from '../i18n/locale-strings';
 import type {
   CareDiaryEntry,
@@ -53,7 +54,8 @@ type UseHomeCreatureCareActionsArgs = {
   setSelectedCreature: Dispatch<SetStateAction<Creature | null>>;
   setSelectedSpawn: Dispatch<SetStateAction<SpawnedCreature | null>>;
   onCareComplete?: () => void;
-  onTutorialNeedFeed?: () => void;
+  /** Returns true when the tutorial consumed the no-feed case. */
+  onTutorialNeedFeed?: () => boolean;
 };
 
 export function useHomeCreatureCareActions({
@@ -91,12 +93,13 @@ export function useHomeCreatureCareActions({
   onTutorialNeedFeed,
 }: UseHomeCreatureCareActionsArgs) {
   const onPressCreatureAction = useCallback(() => {
-    if (isActionCoolingDown('creature')) return;
-    const now = Date.now();
-    if (!selectedCreature) return;
-    const lastTime = creatureCooldowns[selectedCreature.id] || 0;
+    if (!selectedCreature || !selectedSpawn) return;
 
-    if (!selectedSpawn) return;
+    const isTutorialCreature = selectedSpawn.spawnId === TUTORIAL_CREATURE_SPAWN_ID;
+
+    if (!isTutorialCreature && isActionCoolingDown('creature')) return;
+    const now = Date.now();
+    const lastTime = creatureCooldowns[selectedCreature.id] || 0;
 
     const dist = location
       ? getDistance(
@@ -108,21 +111,21 @@ export function useHomeCreatureCareActions({
       : 999;
 
     const effectiveDist =
-      creatureCareDistanceBypass || selectedSpawn.spawnId === TUTORIAL_CREATURE_SPAWN_ID ? 0 : dist;
+      creatureCareDistanceBypass || isTutorialCreature ? 0 : dist;
 
     const interaction = canInteractWithCreature({
       creature: selectedCreature,
       distance: effectiveDist,
       waterLevel: resourcesWater,
-      lastInteractionTime: lastTime,
+      lastInteractionTime: isTutorialCreature ? 0 : lastTime,
       now,
     });
 
     if (!interaction.ok) {
       if (interaction.reason === 'too_far') {
-        alert(t.alertTooFar);
+        appToast(t.alertTooFar, { tone: 'warning' });
       } else if (interaction.reason === 'no_water') {
-        alert(t.alertNoWater);
+        appToast(t.alertNoWater, { tone: 'warning' });
       } else if (interaction.reason === 'cooldown' && !isFeeding) {
         setSelectedCreature(null);
       }
@@ -130,11 +133,10 @@ export function useHomeCreatureCareActions({
     }
 
     if (selectedCreature.type === 'animal' && feedCount <= 0) {
-      if (onTutorialNeedFeed) {
-        onTutorialNeedFeed();
-        return;
+      const handledByTutorial = onTutorialNeedFeed?.() ?? false;
+      if (!handledByTutorial) {
+        appToast(t.alertNoFeed, { tone: 'warning' });
       }
-      alert(t.alertNoFeed);
       return;
     }
 
@@ -157,20 +159,22 @@ export function useHomeCreatureCareActions({
       setXp(rewardResult.xp);
       if (creature.type === 'flower') {
         consumeWater(1);
-        incrementDaily('water_flowers', 1);
+        if (!isTutorialCreature) incrementDaily('water_flowers', 1);
       } else if (creature.type === 'animal') {
         consumeFeed(1);
-        incrementDaily('feed_animals', 1);
+        if (!isTutorialCreature) incrementDaily('feed_animals', 1);
       }
 
-      setCreatureCooldowns((p) => ({
-        ...p,
-        [creature.id]: Date.now(),
-      }));
+      if (!isTutorialCreature) {
+        setCreatureCooldowns((p) => ({
+          ...p,
+          [creature.id]: Date.now(),
+        }));
+      }
 
       animateReward();
       playRewardSound();
-      scheduleCreatureNotification(creature, lang);
+      if (!isTutorialCreature) scheduleCreatureNotification(creature, lang);
 
       setCareDiary((prev) =>
         registerCreatureCared({

@@ -4,13 +4,16 @@ export const TUTORIAL_TRASH_MARKER_ID = 'tutorial-trash';
 export const TUTORIAL_CREATURE_SPAWN_ID = 'tutorial-creature-spawn';
 export const TUTORIAL_CREATURE_ID = 'animal1';
 
-const BERLIN_FALLBACK = { latitude: 52.52, longitude: 13.405 };
-
 /** ~35 m trash marker; ~40 m creature — close enough to see on first zoom. */
 const TRASH_DISTANCE_M = 35;
 const CREATURE_DISTANCE_M = 40;
+const FEED_DISTANCE_M = 32;
 const TRASH_BEARING_DEG = 30;
 const CREATURE_BEARING_DEG = 150;
+const FEED_BEARING_DEG = 285;
+
+/** Single carrot pickup during FTUE find_feed step. */
+export const TUTORIAL_FEED_PICKUP_AMOUNT = 1;
 
 export type MapCoordinate = { latitude: number; longitude: number };
 
@@ -44,11 +47,9 @@ export function offsetCoordinate(
 
 export function resolveTutorialAnchor(
   location: MapCoordinate | null,
-  isLocationFallback: boolean
-): MapCoordinate {
-  if (location) return location;
-  if (isLocationFallback) return BERLIN_FALLBACK;
-  return BERLIN_FALLBACK;
+  _isLocationFallback: boolean
+): MapCoordinate | null {
+  return location;
 }
 
 export function computeTutorialTrashCoordinate(anchor: MapCoordinate): MapCoordinate {
@@ -57,6 +58,10 @@ export function computeTutorialTrashCoordinate(anchor: MapCoordinate): MapCoordi
 
 export function computeTutorialCreatureCoordinate(anchor: MapCoordinate): MapCoordinate {
   return offsetCoordinate(anchor, CREATURE_DISTANCE_M, CREATURE_BEARING_DEG);
+}
+
+export function computeTutorialFeedCoordinate(anchor: MapCoordinate): MapCoordinate {
+  return offsetCoordinate(anchor, FEED_DISTANCE_M, FEED_BEARING_DEG);
 }
 
 export function buildTutorialCreatureSpawn(coordinate: MapCoordinate, now = Date.now()): SpawnedCreature {

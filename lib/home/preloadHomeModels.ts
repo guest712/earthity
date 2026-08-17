@@ -7,7 +7,7 @@ if (__DEV__) {
     const Model = require('../../components/three/Model').default;
     const { CREATURES } = require('../../features/creatures/creature.constants');
 
-    const PLAYER_MODEL = require('../../assets/models/test_wolf1.glb');
+    const PLAYER_MODEL = require('../../assets/models/characters/test_humanoid.glb');
 
     const sources = [
       PLAYER_MODEL,

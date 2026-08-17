@@ -2,7 +2,6 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   RefreshControl,
   StyleSheet,
@@ -10,10 +9,13 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+
+import { alertCleanupActionError } from '../../lib/home/cleanupActionAlerts';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import ModerationQueueItem from '../../components/moderation/ModerationQueueItem';
 import type { CleanupSpot } from '../../features/cleanupSpots/cleanupSpot.types';
+import type { CleanupActionErrorCode } from '../../features/cleanupSpots/cleanupActionError';
 import { useTranslation } from '../../lib/i18n/useTranslation';
 import {
   approveCleanupSpot,
@@ -59,15 +61,21 @@ export default function ModerationScreen() {
     async (spot: CleanupSpot, action: 'approve' | 'reject') => {
       setBusyId(spot.id);
       try {
-        let ok = false;
+        let result: { ok: boolean; errorCode: CleanupActionErrorCode | null } = {
+          ok: false,
+          errorCode: 'unknown',
+        };
         if (spot.status === 'pending_review') {
-          ok = action === 'approve' ? await approveReportSpot(spot.id) : await rejectReportSpot(spot.id);
+          result = action === 'approve' ? await approveReportSpot(spot.id) : await rejectReportSpot(spot.id);
         } else if (spot.status === 'pending_cleanup') {
-          ok =
+          result =
             action === 'approve' ? await approveCleanupSpot(spot.id) : await rejectCleanupSpot(spot.id);
+        } else {
+          alertCleanupActionError(t, 'already_processed');
+          return;
         }
-        if (!ok) {
-          Alert.alert(t.moderationErrorTitle, t.moderationErrorBody);
+        if (!result.ok) {
+          alertCleanupActionError(t, result.errorCode ?? 'unknown');
           return;
         }
         setQueue((prev) => prev.filter((s) => s.id !== spot.id));

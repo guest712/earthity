@@ -1,4 +1,5 @@
 import { getDistance } from '../../lib/shared/game-utils';
+import type { Trash } from '../resources/resource.types';
 import type { CleanupSpot, CleanupSpotRewardTier } from './cleanupSpot.types';
 import {
   CLEANUP_REWARD_AGE_FACTOR_PER_DAY,
@@ -13,6 +14,14 @@ import {
 
 export const CLEANUP_BASE_DOBRI = 10;
 export const CLEANUP_BASE_XP = 5;
+export type CleanupSalvageMaterials = Pick<Trash, 'paper' | 'plastic' | 'glass'>;
+
+/** First balancing pass: one verified real cleanup outweighs ten digital traces. */
+export const VERIFIED_CLEANUP_SALVAGE: Readonly<CleanupSalvageMaterials> = {
+  paper: 4,
+  plastic: 4,
+  glass: 2,
+};
 
 /** Keep in sync with supabase/migrations/004_cleanup_reward_multiplier.sql */
 export function computeCleanupRewardMultiplier(
@@ -66,14 +75,21 @@ export function computeCleanupCleaningRewards(spot: CleanupSpot): {
   dobri: number;
   xp: number;
   multiplier: number;
+  materials: CleanupSalvageMaterials;
 } {
   if (spot.kind === 'help') {
-    return { dobri: 0, xp: 0, multiplier: 1 };
+    return {
+      dobri: 0,
+      xp: 0,
+      multiplier: 1,
+      materials: { paper: 0, plastic: 0, glass: 0 },
+    };
   }
   const multiplier = spot.rewardMultiplier;
   return {
     dobri: Math.round(CLEANUP_BASE_DOBRI * multiplier),
     xp: Math.round(CLEANUP_BASE_XP * multiplier),
     multiplier,
+    materials: { ...VERIFIED_CLEANUP_SALVAGE },
   };
 }

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getInitialTutorialStep } from '../../features/tutorial/tutorial.steps';
+import {
+  TUTORIAL_V2_VERSION,
+  getTutorialChapter,
+} from '../../features/tutorial/tutorial.progression';
 import { patchSave } from '../storage/save.repository';
 import type { TutorialStepId } from '../shared/types';
 
@@ -10,6 +14,7 @@ type UseTutorialProgressArgs = {
   hasLocation: boolean;
   initialCompleted: boolean;
   initialStep: TutorialStepId | null;
+  initialCompletedSteps?: TutorialStepId[];
 };
 
 export function useTutorialProgress({
@@ -18,42 +23,82 @@ export function useTutorialProgress({
   hasLocation,
   initialCompleted,
   initialStep,
+  initialCompletedSteps = [],
 }: UseTutorialProgressArgs) {
   const [tutorialCompleted, setTutorialCompleted] = useState(initialCompleted);
   const [tutorialStep, setTutorialStep] = useState<TutorialStepId | null>(initialStep);
+  const [completedSteps, setCompletedSteps] =
+    useState<TutorialStepId[]>(initialCompletedSteps);
   const bootstrappedRef = useRef(false);
+  const tutorialStepRef = useRef<TutorialStepId | null>(initialStep);
+  const completedStepsRef = useRef<TutorialStepId[]>(initialCompletedSteps);
 
   useEffect(() => {
     if (!isHydrated || bootstrappedRef.current) return;
     bootstrappedRef.current = true;
     setTutorialCompleted(initialCompleted);
+    setCompletedSteps(initialCompletedSteps);
+    completedStepsRef.current = initialCompletedSteps;
     if (initialCompleted) {
       setTutorialStep(null);
+      tutorialStepRef.current = null;
       return;
     }
-    setTutorialStep(initialStep ?? getInitialTutorialStep(hasLocation));
-  }, [hasLocation, initialCompleted, initialStep, isHydrated]);
+    const bootStep = initialStep ?? getInitialTutorialStep(hasLocation);
+    setTutorialStep(bootStep);
+    tutorialStepRef.current = bootStep;
+  }, [hasLocation, initialCompleted, initialCompletedSteps, initialStep, isHydrated]);
 
-  const persist = useCallback(async (patch: { tutorialCompleted?: boolean; tutorialStep?: TutorialStepId | null }) => {
-    try {
-      await patchSave(patch);
-    } catch (e) {
-      console.warn('Tutorial save error', e);
-    }
-  }, []);
+  const persist = useCallback(
+    async (patch: Parameters<typeof patchSave>[0]) => {
+      try {
+        await patchSave(patch);
+      } catch (error) {
+        console.warn('Tutorial save error', error);
+      }
+    },
+    []
+  );
 
   const setStep = useCallback(
-    (step: TutorialStepId | null) => {
-      setTutorialStep(step);
-      void persist({ tutorialStep: step });
+    (nextStep: TutorialStepId | null) => {
+      const currentStep = tutorialStepRef.current;
+      if (currentStep === nextStep) return;
+      const nextCompleted = currentStep
+        ? [...new Set([...completedStepsRef.current, currentStep])]
+        : completedStepsRef.current;
+      tutorialStepRef.current = nextStep;
+      completedStepsRef.current = nextCompleted;
+      setTutorialStep(nextStep);
+      setCompletedSteps(nextCompleted);
+      void persist({
+        tutorialVersion: TUTORIAL_V2_VERSION,
+        tutorialStep: nextStep,
+        tutorialChapter: getTutorialChapter(nextStep),
+        completedTutorialSteps: nextCompleted,
+      });
     },
     [persist]
   );
 
   const completeTutorial = useCallback(() => {
+    const currentStep = tutorialStepRef.current;
+    const nextCompleted = currentStep
+      ? [...new Set([...completedStepsRef.current, currentStep])]
+      : completedStepsRef.current;
+    completedStepsRef.current = nextCompleted;
+    tutorialStepRef.current = null;
+    setCompletedSteps(nextCompleted);
     setTutorialCompleted(true);
     setTutorialStep(null);
-    void persist({ tutorialCompleted: true, tutorialStep: null });
+    void persist({
+      tutorialVersion: TUTORIAL_V2_VERSION,
+      tutorialCompleted: true,
+      tutorialStep: null,
+      tutorialChapter: 'freedom',
+      completedTutorialSteps: nextCompleted,
+      firstRealActionState: 'offered',
+    });
   }, [persist]);
 
   const skipTutorial = useCallback(() => {
@@ -64,7 +109,17 @@ export function useTutorialProgress({
     (step: TutorialStepId) => {
       setTutorialCompleted(false);
       setTutorialStep(step);
-      void persist({ tutorialCompleted: false, tutorialStep: step });
+      setCompletedSteps([]);
+      tutorialStepRef.current = step;
+      completedStepsRef.current = [];
+      void persist({
+        tutorialVersion: TUTORIAL_V2_VERSION,
+        tutorialCompleted: false,
+        tutorialStep: step,
+        tutorialChapter: getTutorialChapter(step),
+        completedTutorialSteps: [],
+        firstRealActionState: 'not_started',
+      });
     },
     [persist]
   );
@@ -75,6 +130,7 @@ export function useTutorialProgress({
     isActive,
     tutorialCompleted,
     tutorialStep,
+    completedSteps,
     setStep,
     completeTutorial,
     skipTutorial,

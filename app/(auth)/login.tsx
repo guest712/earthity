@@ -24,7 +24,7 @@ type AuthMode = 'sign_in' | 'sign_up';
 
 export default function LoginScreen() {
   const { t } = useTranslation();
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, enterDevOfflinePlay } = useAuth();
   const colorScheme = useColorScheme();
   const palette = Colors[colorScheme ?? 'light'];
 
@@ -200,6 +200,20 @@ export default function LoginScreen() {
               {isSignUp ? t.authSwitchToSignIn : t.authSwitchToSignUp}
             </Text>
           </Pressable>
+
+          {__DEV__ ? (
+            <Pressable
+              style={styles.devOfflineButton}
+              onPress={() => {
+                enterDevOfflinePlay();
+                router.replace('/');
+              }}
+              disabled={submitting}
+            >
+              <Text style={styles.devOfflineLabel}>DEV: играть офлайн (локальный сейв)</Text>
+              <Text style={styles.devOfflineHint}>Без Supabase — вход и облако недоступны</Text>
+            </Pressable>
+          ) : null}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -286,5 +300,28 @@ const styles = StyleSheet.create({
   switchModeText: {
     fontSize: 14,
     textDecorationLine: 'underline',
+  },
+  devOfflineButton: {
+    marginTop: 28,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(90, 173, 106, 0.45)',
+    backgroundColor: 'rgba(90, 173, 106, 0.08)',
+    alignItems: 'center',
+  },
+  devOfflineLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#5aad6a',
+    textAlign: 'center',
+  },
+  devOfflineHint: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.45)',
+    textAlign: 'center',
+    marginTop: 6,
+    lineHeight: 16,
   },
 });

@@ -118,6 +118,7 @@ const GROUP_DROP_MAP: Record<CreatureGroup, DropId> = {
   reptile:      'scale',
   flora_flower: 'petal',
   flora_seed:   'seed',
+  anomaly:      'scale',
 };
 
 export function getCreatureDropId(creature: Creature): DropId | null {
@@ -345,6 +346,8 @@ export function generateCreatureSpawnsSpread(params: {
   minGapMeters?: number;
   lifetimeMs?: number;
   now?: number;
+  rareCreatureIds?: string[];
+  rareSpawnChance?: number;
   maxAttemptsPerSpawn?: number;
 }): SpawnedCreature[] {
   const {
@@ -359,7 +362,27 @@ export function generateCreatureSpawnsSpread(params: {
     lifetimeMs = 15 * 60 * 1000,
     now = Date.now(),
     maxAttemptsPerSpawn = 12,
+    rareCreatureIds = [],
+    rareSpawnChance = 0,
   } = params;
+
+  const rareSet = new Set(rareCreatureIds);
+  const commonCreatureIds =
+    rareCreatureIds.length > 0
+      ? creatureIds.filter((id) => !rareSet.has(id))
+      : creatureIds;
+
+  const pickCreatureId = (): string => {
+    if (
+      rareCreatureIds.length > 0 &&
+      rareSpawnChance > 0 &&
+      Math.random() < rareSpawnChance
+    ) {
+      return rareCreatureIds[Math.floor(Math.random() * rareCreatureIds.length)]!;
+    }
+    const pool = commonCreatureIds.length > 0 ? commonCreatureIds : creatureIds;
+    return pool[Math.floor(Math.random() * pool.length)]!;
+  };
 
   const result: SpawnedCreature[] = [];
 
@@ -376,8 +399,7 @@ export function generateCreatureSpawnsSpread(params: {
       const latOffset = metersToLatitude(dy);
       const lonOffset = metersToLongitude(dx, baseLatitude);
 
-      const candidateCreatureId =
-        creatureIds[Math.floor(Math.random() * creatureIds.length)];
+      const candidateCreatureId = pickCreatureId();
       const candidate: SpawnedCreature = {
         spawnId: `${candidateCreatureId}_${now}_${i}_${attempt}_${Math.floor(Math.random() * 100000)}`,
         creatureId: candidateCreatureId,

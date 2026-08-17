@@ -1,6 +1,41 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { applyAchievementAwards } from '../../features/achievements/achievements.logic';
+import { normalizeCleanupFootprints } from '../../features/cleanupSpots/cleanupFootprint';
+import {
+  defaultHomeRoomSave,
+  LEGACY_STARTER_WORKBENCH_ID,
+  normalizeHomeRoomSave,
+} from '../../features/homeRoom/homeRoom.logic';
+import {
+  defaultHomeGardenSave,
+  normalizeHomeGardenSave,
+} from '../../features/garden/garden.logic';
+import { normalizeGardenHarvest, normalizeGardenSeeds } from '../../features/garden/garden.save';
+import {
+  defaultHomePerfumeSave,
+  normalizeEssentialOilsSave,
+  normalizeHomePerfumeSave,
+} from '../../features/perfume/perfume.logic';
 import { STARTER_AVATAR_IDS } from '../../features/profile/avatar.constants';
+import {
+  defaultEnergySave,
+  defaultHomeJourneySave,
+  normalizeEnergySave,
+  normalizeHomeJourneySave,
+} from '../../features/energy/energy.logic';
+import { defaultFirstAnomalyStorySave } from '../../features/storyQuests/firstAnomaly/firstAnomaly.logic';
 import { normalizeUnlockedAvatars } from '../../features/profile/avatar.logic';
+import {
+  ALL_FEATURE_UNLOCKS,
+  BASE_FEATURE_UNLOCKS,
+  FREEDOM_FEATURE_UNLOCKS,
+  TUTORIAL_V2_VERSION,
+  getFeatureUnlocksForTutorialStep,
+  getTutorialChapter,
+  mergeFeatureUnlocks,
+  migrateLegacyTutorialStep,
+  normalizeFeatureUnlocks,
+} from '../../features/tutorial/tutorial.progression';
 import type {
   ActiveDailyQuest,
   ActiveBuffsSave,
@@ -11,11 +46,15 @@ import type {
   DropId,
   EarthitySave,
   SpawnedCreature,
+  UpcycleMaterialId,
+  WorkbenchCraftJobSave,
   WeeklyQuestsSave,
 } from '../shared/types';
 import type {
   StoryPartPickup,
   StoryQuestsSave,
+  FirstAnomalyStage,
+  FirstAnomalyStorySave,
   RaccoonSitChapter1Stage,
   RaccoonSitStorySave,
   WhiteFoxChapter1Stage,
@@ -24,6 +63,8 @@ import type {
   BumblebeeStorySave,
   AnimonChapter1Stage,
   AnimonStorySave,
+  OiledCrowChapter1Stage,
+  OiledCrowStorySave,
 } from '../shared/storyQuest.types';
 
 const VALID_DAILY_KINDS: DailyQuestKind[] = [
@@ -63,20 +104,32 @@ const VALID_DROP_IDS: DropId[] = ['feather', 'wool', 'pollen', 'scale', 'petal',
 const VALID_DROP_SET = new Set<string>(VALID_DROP_IDS);
 
 const VALID_CRAFTED_IDS: CraftedItemId[] = [
+  'workbench',
   'flowerpot',
+  'compost_bin',
   'paper_lantern',
-  'eco_seed',
-  'compost_brick',
-  'mosaic_tile',
+  'papier_vase',
+  'papier_mask',
   'galleys_tail',
   'flora_drone',
+  'vetiver_perfume',
+  'perfume_table',
+  'bed',
+  'earth_planter',
+  'yard_gate',
+  'kitchen_cabinet',
+  'crate',
+  'tape_recorder',
 ];
 const VALID_CRAFTED_SET = new Set<string>(VALID_CRAFTED_IDS);
+
+const VALID_UPCYCLE_MATERIALS: UpcycleMaterialId[] = ['papier_mache'];
+const VALID_UPCYCLE_SET = new Set<string>(VALID_UPCYCLE_MATERIALS);
 
 const STORAGE_KEY = 'earthity_save';
 const STORAGE_BACKUP_KEY = 'earthity_save_backup';
 const LOCAL_MODIFIED_KEY = 'earthity_save_local_modified_at';
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 5;
 
 type SaveUpdater =
   | Partial<EarthitySave>
@@ -106,6 +159,47 @@ async function touchLocalModifiedAt(): Promise<void> {
 }
 
 let writeQueue: Promise<void> = Promise.resolve();
+
+export type AchievementAwardEvent = {
+  achievementIds: string[];
+  rewardDobri: number;
+};
+
+type AchievementAwardListener = (event: AchievementAwardEvent) => void;
+const achievementAwardListeners = new Set<AchievementAwardListener>();
+type SaveSnapshotListener = (save: EarthitySave) => void;
+const saveSnapshotListeners = new Set<SaveSnapshotListener>();
+
+export function subscribeAchievementAwards(listener: AchievementAwardListener): () => void {
+  achievementAwardListeners.add(listener);
+  return () => achievementAwardListeners.delete(listener);
+}
+
+export function subscribeSaveSnapshots(listener: SaveSnapshotListener): () => void {
+  saveSnapshotListeners.add(listener);
+  return () => saveSnapshotListeners.delete(listener);
+}
+
+function emitAchievementAwards(event: AchievementAwardEvent): void {
+  if (event.achievementIds.length === 0) return;
+  achievementAwardListeners.forEach((listener) => {
+    try {
+      listener(event);
+    } catch (error) {
+      if (__DEV__) console.warn('Achievement award listener failed', error);
+    }
+  });
+}
+
+function emitSaveSnapshot(save: EarthitySave): void {
+  saveSnapshotListeners.forEach((listener) => {
+    try {
+      listener(save);
+    } catch (error) {
+      if (__DEV__) console.warn('Save snapshot listener failed', error);
+    }
+  });
+}
 
 function enqueueWrite<T>(task: () => Promise<T>): Promise<T> {
   const result = writeQueue.then(task, task);
@@ -148,7 +242,7 @@ function normalizeHomeQuestCompletedAt(source: unknown): Record<string, number> 
   return out;
 }
 
-const VALID_BUFF_KINDS: ConsumableBuffKind[] = ['galleys_tail', 'flora_drone'];
+const VALID_BUFF_KINDS: ConsumableBuffKind[] = ['galleys_tail', 'flora_drone', 'vetiver_perfume'];
 
 function normalizeActiveBuffs(source: unknown, now = Date.now()): ActiveBuffsSave {
   if (!source || typeof source !== 'object') return {};
@@ -220,6 +314,8 @@ const RACCOON_SIT_STAGES: RaccoonSitChapter1Stage[] = ['idle', 'spawned', 'chapt
 const BUMBLEBEE_STAGES: BumblebeeChapter1Stage[] = ['idle', 'spawned', 'met', 'chapter1_done'];
 
 const ANIMON_STAGES: AnimonChapter1Stage[] = ['idle', 'spawned', 'met', 'chapter1_done'];
+
+const OILED_CROW_STAGES: OiledCrowChapter1Stage[] = ['idle', 'spawned'];
 
 function normalizeStoryPartPickup(raw: unknown): StoryPartPickup | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -350,14 +446,92 @@ function normalizeAnimonStorySave(source: unknown, fallback: AnimonStorySave): A
   };
 }
 
+function normalizeOiledCrowStorySave(
+  source: unknown,
+  fallback: OiledCrowStorySave
+): OiledCrowStorySave {
+  if (!source || typeof source !== 'object') return { ...fallback };
+  const o = source as Record<string, unknown>;
+  const stageRaw = o.stage;
+  const stage = OILED_CROW_STAGES.includes(stageRaw as OiledCrowChapter1Stage)
+    ? (stageRaw as OiledCrowChapter1Stage)
+    : fallback.stage;
+
+  const spawn = o.spawn != null ? normalizeSpawnedCreature(o.spawn) : null;
+  const helpCount = Math.max(0, toNonNegativeNumber(o.helpCount, fallback.helpCount));
+  const discoveredAt = Number(o.discoveredAt);
+  const completedAt = Number(o.completedAt);
+  const lastSpawnRollAt = Number(o.lastSpawnRollAt);
+
+  return {
+    stage,
+    spawn,
+    helpCount,
+    discoveredAt: Number.isFinite(discoveredAt) && discoveredAt > 0 ? discoveredAt : undefined,
+    completedAt: Number.isFinite(completedAt) && completedAt > 0 ? completedAt : undefined,
+    lastSpawnRollAt:
+      Number.isFinite(lastSpawnRollAt) && lastSpawnRollAt > 0 ? lastSpawnRollAt : undefined,
+  };
+}
+
+const FIRST_ANOMALY_STAGES: FirstAnomalyStage[] = [
+  'dormant',
+  'omen',
+  'manifested',
+  'cleansed',
+];
+
+function normalizeFirstAnomalyStorySave(
+  source: unknown,
+  fallback: FirstAnomalyStorySave
+): FirstAnomalyStorySave {
+  if (!source || typeof source !== 'object') return { ...fallback };
+  const o = source as Record<string, unknown>;
+  const stage = FIRST_ANOMALY_STAGES.includes(o.stage as FirstAnomalyStage)
+    ? (o.stage as FirstAnomalyStage)
+    : fallback.stage;
+  const rawSpawn = o.spawn && typeof o.spawn === 'object'
+    ? (o.spawn as Record<string, unknown>)
+    : null;
+  const latitude = Number(rawSpawn?.latitude);
+  const longitude = Number(rawSpawn?.longitude);
+  const spawnedAt = Number(rawSpawn?.spawnedAt);
+  const spawn =
+    rawSpawn &&
+    Number.isFinite(latitude) &&
+    Number.isFinite(longitude) &&
+    Number.isFinite(spawnedAt) &&
+    spawnedAt > 0
+      ? { latitude, longitude, spawnedAt }
+      : null;
+  const omenSeenAt = Number(o.omenSeenAt);
+  const firstCleansedAt = Number(o.firstCleansedAt);
+
+  return {
+    stage: stage === 'manifested' && !spawn ? 'omen' : stage,
+    pressure: Math.min(10, toNonNegativeNumber(o.pressure, fallback.pressure)),
+    digitalTraces: toNonNegativeNumber(o.digitalTraces, fallback.digitalTraces),
+    verifiedCleanups: toNonNegativeNumber(o.verifiedCleanups, fallback.verifiedCleanups),
+    omenSeenAt: Number.isFinite(omenSeenAt) && omenSeenAt > 0 ? omenSeenAt : undefined,
+    spawn,
+    cleansedCount: toNonNegativeNumber(o.cleansedCount, fallback.cleansedCount),
+    firstCleansedAt:
+      Number.isFinite(firstCleansedAt) && firstCleansedAt > 0
+        ? firstCleansedAt
+        : undefined,
+  };
+}
+
 function normalizeStoryQuestsSave(source: unknown, fallback: StoryQuestsSave): StoryQuestsSave {
   if (!source || typeof source !== 'object') return { ...fallback };
   const o = source as Record<string, unknown>;
   return {
+    firstAnomaly: normalizeFirstAnomalyStorySave(o.firstAnomaly, fallback.firstAnomaly),
     whiteFox: normalizeWhiteFoxStorySave(o.whiteFox, fallback.whiteFox),
     raccoonSit: normalizeRaccoonSitStorySave(o.raccoonSit, fallback.raccoonSit),
     bumblebee: normalizeBumblebeeStorySave(o.bumblebee, fallback.bumblebee),
     animon: normalizeAnimonStorySave(o.animon, fallback.animon),
+    oiledCrow: normalizeOiledCrowStorySave(o.oiledCrow, fallback.oiledCrow),
   };
 }
 
@@ -399,6 +573,14 @@ function normalizeSave(input: unknown): EarthitySave {
     sourceResources?.trash?.bio ?? legacyTrash.bio ?? defaultSave.resources.trash.bio,
     defaultSave.resources.trash.bio
   );
+  const glue = toNonNegativeNumber(
+    sourceResources?.glue ?? defaultSave.resources.glue,
+    defaultSave.resources.glue
+  );
+  const fertilizer = toNonNegativeNumber(
+    sourceResources?.fertilizer ?? defaultSave.resources.fertilizer,
+    defaultSave.resources.fertilizer
+  );
 
   const completed = Array.isArray(source.completed)
     ? source.completed.filter((item): item is number => Number.isFinite(item as number))
@@ -410,6 +592,16 @@ function normalizeSave(input: unknown): EarthitySave {
           Boolean(item && typeof item === 'object' && 'id' in item && 'emoji' in item && 'title' in item)
       )
     : defaultSave.unlockedTitles;
+
+  const claimedAchievementRewards = Array.isArray(source.claimedAchievementRewards)
+    ? [
+        ...new Set(
+          source.claimedAchievementRewards.filter(
+            (item): item is string => typeof item === 'string'
+          )
+        ),
+      ]
+    : defaultSave.claimedAchievementRewards;
 
   const careDiary = Array.isArray(source.careDiary)
     ? source.careDiary.filter(
@@ -442,6 +634,50 @@ function normalizeSave(input: unknown): EarthitySave {
             .map(([k, v]) => [k, toNonNegativeNumber(v, 0)])
         )
       : {};
+
+  const sourceHomeRoom =
+    source.homeRoom && typeof source.homeRoom === 'object'
+      ? source.homeRoom
+      : null;
+  const hadLegacyStarterWorkbench =
+    sourceHomeRoom != null &&
+    Array.isArray(sourceHomeRoom.placed) &&
+    sourceHomeRoom.placed.some(
+      (item) =>
+        item?.id === LEGACY_STARTER_WORKBENCH_ID &&
+        item?.itemId === 'workbench'
+    );
+  if (hadLegacyStarterWorkbench) {
+    crafted.workbench = Math.max(1, crafted.workbench ?? 0);
+  }
+
+  const upcycleMaterials: EarthitySave['upcycleMaterials'] =
+    source.upcycleMaterials && typeof source.upcycleMaterials === 'object'
+      ? Object.fromEntries(
+          Object.entries(source.upcycleMaterials)
+            .filter(([k]) => VALID_UPCYCLE_SET.has(k))
+            .map(([k, v]) => [k, toNonNegativeNumber(v, 0)])
+        )
+      : {};
+
+  const workbenchCraftJobs: WorkbenchCraftJobSave[] = Array.isArray(source.workbenchCraftJobs)
+    ? source.workbenchCraftJobs
+        .filter(
+          (row): row is WorkbenchCraftJobSave =>
+            Boolean(
+              row &&
+                typeof row === 'object' &&
+                typeof (row as WorkbenchCraftJobSave).id === 'string' &&
+                VALID_CRAFTED_SET.has((row as WorkbenchCraftJobSave).recipeId) &&
+                Number.isFinite((row as WorkbenchCraftJobSave).completesAt)
+            )
+        )
+        .map((row) => ({
+          id: row.id,
+          recipeId: row.recipeId as CraftedItemId,
+          completesAt: Number(row.completesAt),
+        }))
+    : [];
 
   const rawDaily = (source as Partial<EarthitySave>).dailyQuests;
   let dailyQuests: DailyQuestsSave | null = null;
@@ -485,18 +721,154 @@ function normalizeSave(input: unknown): EarthitySave {
       : defaultSave.avatar;
   const unlockedAvatars = normalizeUnlockedAvatars(source.unlockedAvatars, avatar);
 
+  let homeRoom = normalizeHomeRoomSave(source.homeRoom);
+  const homeGarden = normalizeHomeGardenSave(source.homeGarden);
+  const gardenSeeds = normalizeGardenSeeds(source.gardenSeeds);
+  const gardenHarvest = normalizeGardenHarvest(source.gardenHarvest);
+  const essentialOils = normalizeEssentialOilsSave(source.essentialOils);
+  const homePerfume = normalizeHomePerfumeSave(source.homePerfume);
+
   const legacyTutorialCompleted =
     typeof source.tutorialCompleted === 'boolean'
       ? source.tutorialCompleted
       : Boolean(merged.onboarded) && toNonNegativeNumber(source.deeds, 0) > 0;
 
-  const rawTutorialStep = source.tutorialStep;
-  const tutorialStep =
-    legacyTutorialCompleted || rawTutorialStep == null
-      ? null
-      : typeof rawTutorialStep === 'string'
-        ? (rawTutorialStep as EarthitySave['tutorialStep'])
-        : defaultSave.tutorialStep;
+  const rawTutorialVersion = Number(source.tutorialVersion);
+  const isLegacyTutorialSave =
+    !Number.isFinite(rawTutorialVersion) || rawTutorialVersion < TUTORIAL_V2_VERSION;
+  const tutorialVersion = TUTORIAL_V2_VERSION;
+  const tutorialStep = legacyTutorialCompleted
+    ? null
+    : migrateLegacyTutorialStep(source.tutorialStep);
+  const completedTutorialSteps = Array.isArray(source.completedTutorialSteps)
+    ? [
+        ...new Set(
+          source.completedTutorialSteps
+            .filter((step) => typeof step === 'string')
+            .map(migrateLegacyTutorialStep)
+        ),
+      ]
+    : [];
+  const claimedTutorialRewards = Array.isArray(source.claimedTutorialRewards)
+    ? [
+        ...new Set(
+          source.claimedTutorialRewards.filter(
+            (reward): reward is string => typeof reward === 'string'
+          )
+        ),
+      ]
+    : [];
+  const claimedCleanupRewards = Array.isArray(source.claimedCleanupRewards)
+    ? [
+        ...new Set(
+          source.claimedCleanupRewards.filter(
+            (reward): reward is string => typeof reward === 'string'
+          )
+        ),
+      ]
+    : [];
+  const tutorialChapter = legacyTutorialCompleted
+    ? 'freedom'
+    : getTutorialChapter(tutorialStep);
+  const firstRealActionState =
+    source.firstRealActionState === 'completed' || source.firstRealActionState === 'offered'
+      ? source.firstRealActionState
+      : 'not_started';
+
+  const rawSaveVersion = Number(source.saveVersion);
+  const predatesEnergyJourney =
+    !Number.isFinite(rawSaveVersion) || rawSaveVersion < SAVE_VERSION;
+  const establishedPlayer = predatesEnergyJourney && legacyTutorialCompleted;
+  if (establishedPlayer && !source.homeRoom) {
+    homeRoom = { ...homeRoom, shell: 'legacy' };
+  }
+  const energy = normalizeEnergySave(source.energy, { established: establishedPlayer });
+  const homeJourney = normalizeHomeJourneySave(source.homeJourney, {
+    established: establishedPlayer,
+  });
+
+  let unlockedFeatures = normalizeFeatureUnlocks(source.unlockedFeatures);
+  unlockedFeatures = mergeFeatureUnlocks(unlockedFeatures, BASE_FEATURE_UNLOCKS);
+  unlockedFeatures = mergeFeatureUnlocks(
+    unlockedFeatures,
+    getFeatureUnlocksForTutorialStep(tutorialStep, legacyTutorialCompleted)
+  );
+
+  // Completed v1 saves retain every pre-gating screen. Tutorial V2 saves keep
+  // their explicit monotonic capability list and unlock through gameplay.
+  if (legacyTutorialCompleted && isLegacyTutorialSave) {
+    unlockedFeatures = [...ALL_FEATURE_UNLOCKS];
+  } else if (legacyTutorialCompleted) {
+    unlockedFeatures = mergeFeatureUnlocks(unlockedFeatures, FREEDOM_FEATURE_UNLOCKS);
+  }
+  // Existing players keep the home they already had before this staged unlock
+  // was introduced. New saves reach it through three ordinary digital traces.
+  if (establishedPlayer) {
+    unlockedFeatures = mergeFeatureUnlocks(unlockedFeatures, ['home', 'energy']);
+  }
+  if (homeJourney.digitalTracesCollected >= 3) {
+    unlockedFeatures = mergeFeatureUnlocks(unlockedFeatures, ['home']);
+  }
+
+  const hasInventoryContent =
+    feed > 0 ||
+    trashPlastic + trashGlass + trashPaper + trashBio > 0 ||
+    Object.values(drops).some((amount) => (amount ?? 0) > 0) ||
+    Object.values(crafted).some((amount) => (amount ?? 0) > 0) ||
+    Object.values(upcycleMaterials).some((amount) => (amount ?? 0) > 0);
+  if (hasInventoryContent) {
+    unlockedFeatures = mergeFeatureUnlocks(unlockedFeatures, ['resources', 'inventory']);
+  }
+  if (careDiary.length > 0) {
+    unlockedFeatures = mergeFeatureUnlocks(unlockedFeatures, ['creatures', 'diary']);
+  }
+  if (claimedAchievementRewards.length > 0) {
+    unlockedFeatures = mergeFeatureUnlocks(unlockedFeatures, ['profile', 'achievements']);
+  }
+
+  const hasWorkbenchInInventory = (crafted.workbench ?? 0) > 0;
+  const hasPlacedWorkbench = homeRoom.placed.some((item) => item.itemId === 'workbench');
+  if (hasWorkbenchInInventory) {
+    unlockedFeatures = mergeFeatureUnlocks(unlockedFeatures, ['home']);
+  }
+  if (hasPlacedWorkbench) {
+    unlockedFeatures = mergeFeatureUnlocks(unlockedFeatures, ['home', 'workbench', 'shop']);
+  }
+  const hasComposter =
+    trashBio > 0 ||
+    (crafted.compost_bin ?? 0) > 0 ||
+    homeRoom.placed.some((item) => item.itemId === 'compost_bin');
+  if (hasComposter) {
+    unlockedFeatures = mergeFeatureUnlocks(unlockedFeatures, ['composter']);
+  }
+  const hasGardenProgress =
+    fertilizer > 0 ||
+    homeGarden.plants.length > 0 ||
+    Object.values(gardenSeeds).some((amount) => (amount ?? 0) > 0) ||
+    Object.values(gardenHarvest).some((amount) => (amount ?? 0) > 0);
+  if (hasGardenProgress) {
+    unlockedFeatures = mergeFeatureUnlocks(unlockedFeatures, ['garden']);
+  }
+  const hasPerfumeProgress =
+    (gardenHarvest.rose ?? 0) > 0 ||
+    (crafted.perfume_table ?? 0) > 0 ||
+    homeRoom.placed.some((item) => item.itemId === 'perfume_table') ||
+    Object.values(essentialOils).some((amount) => (amount ?? 0) > 0) ||
+    homePerfume.extractionJobs.length > 0;
+  if (hasPerfumeProgress) {
+    unlockedFeatures = mergeFeatureUnlocks(unlockedFeatures, ['perfume']);
+  }
+  const claimedDailyCount = dailyQuests?.quests.filter((quest) => quest.claimed).length ?? 0;
+  if (claimedDailyCount >= 3) {
+    unlockedFeatures = mergeFeatureUnlocks(unlockedFeatures, ['weekly']);
+  }
+  if (firstRealActionState === 'completed') {
+    unlockedFeatures = mergeFeatureUnlocks(unlockedFeatures, ['energy', 'achievements']);
+  }
+
+  const seenContextHints = Array.isArray(source.seenContextHints)
+    ? [...new Set(source.seenContextHints.filter((hint): hint is string => typeof hint === 'string'))]
+    : [];
 
   return {
     saveVersion: SAVE_VERSION,
@@ -520,6 +892,8 @@ function normalizeSave(input: unknown): EarthitySave {
     resources: {
       water,
       feed,
+      glue,
+      fertilizer,
       trash: {
         plastic: trashPlastic,
         glass: trashGlass,
@@ -533,15 +907,18 @@ function normalizeSave(input: unknown): EarthitySave {
     selectedTitle: typeof merged.selectedTitle === 'string' ? merged.selectedTitle : defaultSave.selectedTitle,
     selectedTitleEmoji:
       typeof merged.selectedTitleEmoji === 'string' ? merged.selectedTitleEmoji : defaultSave.selectedTitleEmoji,
-    selectedTitleName:
-      typeof merged.selectedTitleName === 'string' ||
-      (typeof merged.selectedTitleName === 'object' && merged.selectedTitleName !== null)
-        ? merged.selectedTitleName
-        : defaultSave.selectedTitleName,
-    unlockedTitles,
-    careDiary,
+      selectedTitleName:
+        typeof merged.selectedTitleName === 'string' ||
+        (typeof merged.selectedTitleName === 'object' && merged.selectedTitleName !== null)
+          ? merged.selectedTitleName
+          : defaultSave.selectedTitleName,
+      unlockedTitles,
+      claimedAchievementRewards,
+      careDiary,
     drops,
     crafted,
+    upcycleMaterials,
+    workbenchCraftJobs,
     resourceRespawnUntil,
     homeQuestCompletedAt,
     activeBuffs,
@@ -550,7 +927,24 @@ function normalizeSave(input: unknown): EarthitySave {
     weeklyQuests,
     tutorialCompleted: legacyTutorialCompleted,
     tutorialStep,
+    tutorialVersion,
+    tutorialChapter,
+    completedTutorialSteps,
+    claimedTutorialRewards,
+    claimedCleanupRewards,
+    unlockedFeatures,
+    seenContextHints,
+    firstRealActionState,
+    energy,
+    homeJourney,
     storyQuests: normalizeStoryQuestsSave(source.storyQuests, defaultSave.storyQuests),
+    cleanupFootprints: normalizeCleanupFootprints(source.cleanupFootprints),
+    homeRoom,
+    homeGarden,
+    gardenSeeds,
+    gardenHarvest,
+    essentialOils,
+    homePerfume,
   };
 }
 
@@ -603,6 +997,8 @@ export const defaultSave: EarthitySave = {
   resources: {
     water: 10,
     feed: 0,
+    glue: 0,
+    fertilizer: 0,
     trash: {
       plastic: 0,
       glass: 0,
@@ -621,9 +1017,11 @@ export const defaultSave: EarthitySave = {
   selectedTitleName: '',
 
   unlockedTitles: [],
+  claimedAchievementRewards: [],
   careDiary: [],
   drops: {},
   crafted: {},
+  upcycleMaterials: {},
   resourceRespawnUntil: {},
   homeQuestCompletedAt: {},
   activeBuffs: {},
@@ -635,8 +1033,19 @@ export const defaultSave: EarthitySave = {
   dailyQuests: null,
   weeklyQuests: null,
   tutorialCompleted: false,
-  tutorialStep: 'intro',
+  tutorialStep: 'eva_wakeup',
+  tutorialVersion: TUTORIAL_V2_VERSION,
+  tutorialChapter: 'awakening',
+  completedTutorialSteps: [],
+  claimedTutorialRewards: [],
+  claimedCleanupRewards: [],
+  unlockedFeatures: [...BASE_FEATURE_UNLOCKS],
+  seenContextHints: [],
+  firstRealActionState: 'not_started',
+  energy: defaultEnergySave(),
+  homeJourney: defaultHomeJourneySave(),
   storyQuests: {
+    firstAnomaly: defaultFirstAnomalyStorySave(),
     whiteFox: {
       stage: 'idle',
       spawn: null,
@@ -657,7 +1066,20 @@ export const defaultSave: EarthitySave = {
       spawn: null,
       tapCount: 0,
     },
+    oiledCrow: {
+      stage: 'idle',
+      spawn: null,
+      helpCount: 0,
+    },
   },
+  cleanupFootprints: [],
+  homeRoom: defaultHomeRoomSave(),
+  homeGarden: defaultHomeGardenSave(),
+  gardenSeeds: {},
+  gardenHarvest: {},
+  essentialOils: {},
+  homePerfume: defaultHomePerfumeSave(),
+  workbenchCraftJobs: [],
 };
 
 export async function loadSave(): Promise<EarthitySave> {
@@ -674,6 +1096,7 @@ export async function clearLocalGameSave(): Promise<void> {
   await enqueueWrite(async () => {
     try {
       await AsyncStorage.multiRemove([STORAGE_KEY, STORAGE_BACKUP_KEY, LOCAL_MODIFIED_KEY]);
+      emitSaveSnapshot(defaultSave);
     } catch (error) {
       console.warn('Failed to clear local save:', error);
     }
@@ -684,9 +1107,21 @@ export async function saveSave(save: EarthitySave): Promise<void> {
   await enqueueWrite(async () => {
     try {
       const normalized = normalizeSave(save);
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
-      await AsyncStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(normalized));
+      const awards = applyAchievementAwards(normalized);
+      const finalSave = awards.save;
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(finalSave));
+      await AsyncStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(finalSave));
       await touchLocalModifiedAt();
+      void import('../supabase/cloudSave')
+        .then(({ scheduleCloudPushFromLocalSave }) => {
+          scheduleCloudPushFromLocalSave(finalSave);
+        })
+        .catch(() => {});
+      emitAchievementAwards({
+        achievementIds: awards.newlyAwarded.map((achievement) => achievement.id),
+        rewardDobri: awards.rewardDobri,
+      });
+      emitSaveSnapshot(finalSave);
     } catch (error) {
       console.warn('Failed to save data:', error);
     }
@@ -697,10 +1132,29 @@ export async function updateSave(updater: SaveUpdater): Promise<EarthitySave> {
   return enqueueWrite(async () => {
     const current = await readSaveSnapshot();
     const patch = typeof updater === 'function' ? updater(current) : updater;
-    const next = normalizeSave({ ...current, ...patch });
+    const normalized = normalizeSave({ ...current, ...patch });
+    const awards = applyAchievementAwards(normalized);
+    const next = awards.save;
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     await AsyncStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(next));
     await touchLocalModifiedAt();
+    void import('../supabase/cloudSave')
+      .then(({ scheduleCloudPushFromLocalSave }) => {
+        scheduleCloudPushFromLocalSave(next);
+      })
+      .catch(() => {
+        /* cloud module optional at runtime */
+      });
+    emitAchievementAwards({
+      achievementIds: awards.newlyAwarded.map((achievement) => achievement.id),
+      rewardDobri: awards.rewardDobri,
+    });
+    emitSaveSnapshot(next);
     return next;
   });
+}
+
+/** Repairs legacy title unlocks and claims any pending achievement rewards atomically. */
+export async function reconcileAchievementAwards(): Promise<EarthitySave> {
+  return updateSave({});
 }

@@ -4,18 +4,27 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { getAuthRedirectUrl } from './authRedirect';
 import { AuthError, mapSupabaseAuthError } from './authErrors';
 import { createSessionFromUrl } from './createSessionFromUrl';
+import { getSupabaseSessionWithTimeout } from './supabaseSession';
 import { clearCloudSyncUserBinding, resetCloudSyncSession } from '../supabase/cloudSave';
 import { clearLocalGameSave } from '../storage/storage';
-import { getSupabase, isSupabaseConfigured } from '../supabase/client';
+import {
+  getSupabase,
+  isSupabaseConfigured,
+  isSupabaseExplicitlyDisabled,
+} from '../supabase/client';
 
 export type SignUpResult = 'signed_in' | 'confirmation_email_sent';
 
 type AuthContextValue = {
   accessToken: string | null;
+  /** True when logged in or in __DEV__ offline guest mode (local save only). */
+  isAppUnlocked: boolean;
   isHydrating: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<SignUpResult>;
   signOut: () => Promise<void>;
+  /** __DEV__ only — skip Supabase, play with AsyncStorage save on device. */
+  enterDevOfflinePlay: () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -40,6 +49,7 @@ async function waitForPersistedSession(
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [devOfflinePlay, setDevOfflinePlay] = useState(false);
   const [isHydrating, setIsHydrating] = useState(true);
   const signInInProgressRef = useRef(false);
 
@@ -49,7 +59,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    let cancelled = false;
+    let hydrated = false;
     const supabase = getSupabase();
+
+    const finishHydrating = (token: string | null | undefined) => {
+      if (cancelled || hydrated) return;
+      hydrated = true;
+      if (token) setAccessToken(token);
+      setIsHydrating(false);
+    };
+
+    void getSupabaseSessionWithTimeout(supabase).then((session) => {
+      finishHydrating(session?.access_token ?? null);
+    });
+
+    const authReadyFallbackMs = 8000;
+    const fallbackTimer = setTimeout(() => {
+      if (__DEV__) console.warn('[auth] hydrate fallback — continuing without Supabase');
+      finishHydrating(undefined);
+    }, authReadyFallbackMs);
 
     const {
       data: { subscription },
@@ -60,11 +89,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (signInInProgressRef.current && !session?.access_token) {
         return;
       }
-      setAccessToken(session?.access_token ?? null);
-      setIsHydrating(false);
+      if (!hydrated) {
+        finishHydrating(session?.access_token ?? null);
+      } else {
+        setAccessToken(session?.access_token ?? null);
+      }
     });
 
     return () => {
+      cancelled = true;
+      clearTimeout(fallbackTimer);
       subscription.unsubscribe();
     };
   }, []);
@@ -171,11 +205,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await getSupabase().auth.signOut();
     }
     setAccessToken(null);
+    setDevOfflinePlay(false);
   }, []);
 
+  const enterDevOfflinePlay = useCallback(() => {
+    if (!__DEV__) return;
+    setDevOfflinePlay(true);
+    setAccessToken(null);
+    if (__DEV__) console.log('[auth] dev offline play — local save only, no cloud');
+  }, []);
+
+  const isAppUnlocked =
+    Boolean(accessToken) ||
+    (__DEV__ && (devOfflinePlay || isSupabaseExplicitlyDisabled()));
+
   const value = useMemo(
-    () => ({ accessToken, isHydrating, signIn, signUp, signOut }),
-    [accessToken, isHydrating, signIn, signUp, signOut]
+    () => ({
+      accessToken,
+      isAppUnlocked,
+      isHydrating,
+      signIn,
+      signUp,
+      signOut,
+      enterDevOfflinePlay,
+    }),
+    [accessToken, devOfflinePlay, enterDevOfflinePlay, isAppUnlocked, isHydrating, signIn, signUp, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

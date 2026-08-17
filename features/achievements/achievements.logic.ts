@@ -56,3 +56,74 @@ export function mergeUnlockedTitles(
   }
   return { merged, changed };
 }
+
+export type AchievementAwardResult = {
+  save: EarthitySave;
+  newlyAwarded: AchievementDefinition[];
+  rewardDobri: number;
+  changed: boolean;
+};
+
+/**
+ * Applies achievement rewards and title unlocks to one save snapshot.
+ * Pure and idempotent: each achievement id is rewarded at most once, while
+ * missing legacy titles are repaired independently of reward claim state.
+ */
+export function applyAchievementAwards(save: EarthitySave): AchievementAwardResult {
+  const alreadyClaimed = new Set(save.claimedAchievementRewards || []);
+  const newlyAwarded: AchievementDefinition[] = [];
+  let rewardDobri = 0;
+  let nextDobri = save.dobri;
+  let nextTotalDobri = save.totalDobri;
+
+  // Rewards themselves may cross a totalDobri threshold, so settle to a fixed
+  // point within the same transaction instead of waiting for another save.
+  for (let pass = 0; pass < ACHIEVEMENTS.length; pass += 1) {
+    const progress = achievementStatsFromSave({
+      ...save,
+      dobri: nextDobri,
+      totalDobri: nextTotalDobri,
+    });
+    const batch = ACHIEVEMENTS.filter(
+      (achievement) => achievement.condition(progress) && !alreadyClaimed.has(achievement.id)
+    );
+    if (batch.length === 0) break;
+
+    const batchReward = batch.reduce((sum, achievement) => sum + achievement.reward, 0);
+    batch.forEach((achievement) => {
+      alreadyClaimed.add(achievement.id);
+      newlyAwarded.push(achievement);
+    });
+    rewardDobri += batchReward;
+    nextDobri += batchReward;
+    nextTotalDobri += batchReward;
+  }
+
+  const { merged: unlockedTitles, changed: titlesChanged } = mergeUnlockedTitles(
+    save.unlockedTitles || [],
+    titleUnlocksEarnedFromProgress(
+      achievementStatsFromSave({
+        ...save,
+        dobri: nextDobri,
+        totalDobri: nextTotalDobri,
+      })
+    )
+  );
+
+  if (newlyAwarded.length === 0 && !titlesChanged) {
+    return { save, newlyAwarded, rewardDobri: 0, changed: false };
+  }
+
+  return {
+    save: {
+      ...save,
+      unlockedTitles,
+      claimedAchievementRewards: [...alreadyClaimed],
+      dobri: nextDobri,
+      totalDobri: nextTotalDobri,
+    },
+    newlyAwarded,
+    rewardDobri,
+    changed: true,
+  };
+}

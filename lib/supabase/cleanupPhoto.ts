@@ -2,6 +2,12 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
+import {
+  classifyCleanupError,
+  isOfflineLikeError,
+  logCleanupUnknownError,
+  type CleanupActionErrorCode,
+} from '../../features/cleanupSpots/cleanupActionError';
 import { getSupabase } from './client';
 
 const BUCKET = 'cleanup-photos';
@@ -58,56 +64,84 @@ function base64ToArrayBuffer(base64: string): ArrayBuffer {
   return bytes.buffer;
 }
 
-async function readLocalImageBytes(localUri: string): Promise<ArrayBuffer | { error: string }> {
+export type CleanupPhotoUploadResult =
+  | { ok: true; path: string }
+  | { ok: false; errorCode: CleanupActionErrorCode };
+
+function classifyPhotoUploadError(error: unknown): CleanupActionErrorCode {
+  if (isOfflineLikeError(error)) return 'offline';
+  const classified = classifyCleanupError(error);
+  if (classified === 'storage_unavailable' || classified === 'not_authenticated' || classified === 'offline') {
+    return classified;
+  }
+  if (classified === 'unknown' || classified === 'schema_outdated') {
+    logCleanupUnknownError('cleanupPhoto.upload', error);
+  }
+  return 'photo_upload_failed';
+}
+
+async function readLocalImageBytes(
+  localUri: string
+): Promise<ArrayBuffer | { errorCode: CleanupActionErrorCode }> {
   try {
     const base64 = await FileSystem.readAsStringAsync(localUri, {
       encoding: FileSystem.EncodingType.Base64,
     });
     return base64ToArrayBuffer(base64);
   } catch (e) {
-    const message = e instanceof Error ? e.message : 'read_failed';
-    if (__DEV__) console.warn('[cleanupPhoto] read file failed', message);
-    return { error: message };
+    logCleanupUnknownError('cleanupPhoto.read', e);
+    return { errorCode: classifyPhotoUploadError(e) };
   }
 }
 
-async function uploadJpeg(localUri: string, storagePath: string): Promise<{ path: string } | { error: string }> {
+async function uploadJpeg(localUri: string, storagePath: string): Promise<CleanupPhotoUploadResult> {
   const body = await readLocalImageBytes(localUri);
-  if ('error' in body) {
-    return { error: body.error };
+  if ('errorCode' in body) {
+    return { ok: false, errorCode: body.errorCode };
   }
 
-  const { error } = await getSupabase()
-    .storage.from(BUCKET)
-    .upload(storagePath, body, {
-      contentType: 'image/jpeg',
-      upsert: false,
-    });
+  try {
+    const { error } = await getSupabase()
+      .storage.from(BUCKET)
+      .upload(storagePath, body, {
+        contentType: 'image/jpeg',
+        upsert: false,
+      });
 
-  if (error) {
-    if (__DEV__) console.warn('[cleanupPhoto] upload failed', error.message);
-    return { error: error.message };
+    if (error) {
+      return { ok: false, errorCode: classifyPhotoUploadError(error) };
+    }
+  } catch (e) {
+    return { ok: false, errorCode: classifyPhotoUploadError(e) };
   }
 
-  return { path: storagePath };
+  return { ok: true, path: storagePath };
 }
 
 export async function uploadReportPhoto(
   userId: string,
   fileId: string,
   localUri: string
-): Promise<{ path: string } | { error: string }> {
-  const compressed = await compressCleanupPhoto(localUri);
-  return uploadJpeg(compressed, reportStoragePath(userId, fileId));
+): Promise<CleanupPhotoUploadResult> {
+  try {
+    const compressed = await compressCleanupPhoto(localUri);
+    return uploadJpeg(compressed, reportStoragePath(userId, fileId));
+  } catch (e) {
+    return { ok: false, errorCode: classifyPhotoUploadError(e) };
+  }
 }
 
 export async function uploadProofPhoto(
   userId: string,
   spotId: string,
   localUri: string
-): Promise<{ path: string } | { error: string }> {
-  const compressed = await compressCleanupPhoto(localUri);
-  return uploadJpeg(compressed, proofStoragePath(userId, spotId));
+): Promise<CleanupPhotoUploadResult> {
+  try {
+    const compressed = await compressCleanupPhoto(localUri);
+    return uploadJpeg(compressed, proofStoragePath(userId, spotId));
+  } catch (e) {
+    return { ok: false, errorCode: classifyPhotoUploadError(e) };
+  }
 }
 
 export async function getCleanupPhotoSignedUrl(

@@ -13,5 +13,7 @@ export type MapARSceneProps = {
   regionTickRef?: React.RefObject<number>;
   /** Map camera bearing (deg); overlay models yaw relative to this. */
   mapCameraHeadingRef?: React.RefObject<number>;
+  /** Keep the native Canvas mounted but stop drawing while a full overlay covers the map. */
+  paused?: boolean;
   style?: ViewStyle;
 };

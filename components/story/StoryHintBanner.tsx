@@ -11,12 +11,12 @@ export default function StoryHintBanner({ text }: Props) {
       pointerEvents="none"
       style={{
         position: 'absolute',
-        top: 10,
-        left: 12,
-        right: 12,
+        top: 80,
+        left: 62,
+        right: 62,
         zIndex: 12,
         paddingHorizontal: 14,
-        paddingVertical: 10,
+        paddingVertical: 8,
         borderRadius: 14,
         backgroundColor: 'rgba(18, 28, 38, 0.78)',
         borderWidth: 1,

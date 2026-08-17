@@ -1,1 +1,0 @@
-export { useResourceSpotRespawn } from './useResourceSpotRespawn';

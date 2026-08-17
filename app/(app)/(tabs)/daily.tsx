@@ -1,12 +1,13 @@
 import { useMemo } from 'react';
 import {
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+
+import { Alert } from '../../../lib/ui/appAlert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import DailyProgressBar from '../../../components/daily/DailyProgressBar';
@@ -17,6 +18,7 @@ import { getDailyQuestTemplate } from '../../../lib/shared/daily-engine';
 import { getWeeklyQuestTemplate } from '../../../lib/shared/weekly-engine';
 import { updateSave } from '../../../lib/storage/storage';
 import type { ActiveDailyQuest, DailyQuestKind, LanguageCode } from '../../../lib/shared/types';
+import { useFeatureGate } from '../../../lib/tutorial/FeatureGateContext';
 
 type QuestRowProps = {
   quest: ActiveDailyQuest;
@@ -78,6 +80,7 @@ function QuestRow({
 
 export default function DailyScreen() {
   const { t, lang } = useTranslation();
+  const { isFeatureUnlocked } = useFeatureGate();
   const { state, weeklyState, claim, claimWeekly } = useDailyQuests();
   const resolvedLang = (lang ?? 'en') as LanguageCode;
 
@@ -129,7 +132,7 @@ export default function DailyScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={styles.header}>
+        {isFeatureUnlocked('weekly') ? <><View style={styles.header}>
           <Text style={styles.title}>{t.weeklyTitle}</Text>
           <Text style={styles.subtitle}>{t.weeklySubtitle}</Text>
           <Text style={styles.hint}>{t.weeklyResetsMonday}</Text>
@@ -148,7 +151,7 @@ export default function DailyScreen() {
               onClaim={() => void handleWeeklyClaim(quest.kind)}
             />
           ))}
-        </View>
+        </View></> : null}
 
         <View style={[styles.header, styles.headerSpaced]}>
           <Text style={styles.title}>{t.dailyTitle}</Text>

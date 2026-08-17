@@ -3,15 +3,21 @@ import { Image, View } from 'react-native';
 import { Marker } from 'react-native-maps';
 
 import { E_PARTS_ITEM } from '../../features/items/questItems.constants';
+import { MAP_LAYER_Z_INDEX } from '../../lib/map/mapMarker.constants';
 
 const SIZE = 42;
 
 type Props = {
   coordinate: { latitude: number; longitude: number };
   onPress: () => void;
+  zIndex?: number;
 };
 
-export default function StoryPartMapMarker({ coordinate, onPress }: Props) {
+export default function StoryPartMapMarker({
+  coordinate,
+  onPress,
+  zIndex = MAP_LAYER_Z_INDEX.story,
+}: Props) {
   const [tracksViewChanges, setTracksViewChanges] = useState(true);
 
   useEffect(() => {
@@ -25,7 +31,7 @@ export default function StoryPartMapMarker({ coordinate, onPress }: Props) {
       anchor={{ x: 0.5, y: 0.5 }}
       tracksViewChanges={tracksViewChanges}
       onPress={onPress}
-      zIndex={900}
+      zIndex={zIndex}
     >
       <View
         style={{

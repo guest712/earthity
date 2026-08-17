@@ -1,5 +1,5 @@
-import { ResizeMode, Video, type AVPlaybackStatus } from 'expo-av';
-import { useCallback, useRef } from 'react';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { useCallback, useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -14,6 +14,11 @@ type Props = {
 export default function WelcomeVideoScreen({ onDone }: Props) {
   const { t } = useTranslation();
   const finishedRef = useRef(false);
+  const player = useVideoPlayer(welcomeVideoSource, (videoPlayer) => {
+    videoPlayer.loop = false;
+    videoPlayer.keepScreenOnWhilePlaying = false;
+    videoPlayer.play();
+  });
 
   const finish = useCallback(() => {
     if (finishedRef.current) return;
@@ -21,27 +26,30 @@ export default function WelcomeVideoScreen({ onDone }: Props) {
     onDone();
   }, [onDone]);
 
-  const onPlaybackStatusUpdate = useCallback(
-    (status: AVPlaybackStatus) => {
-      if (!status.isLoaded) return;
-      if (status.didJustFinish) finish();
-    },
-    [finish]
-  );
+  useEffect(() => {
+    const endSubscription = player.addListener('playToEnd', finish);
+    const statusSubscription = player.addListener(
+      'statusChange',
+      ({ status, error }) => {
+        if (status !== 'error') return;
+        if (__DEV__) console.warn('[WelcomeVideo] playback error', error);
+        finish();
+      }
+    );
+    return () => {
+      endSubscription.remove();
+      statusSubscription.remove();
+    };
+  }, [finish, player]);
 
   return (
     <SafeAreaView style={styles.root}>
-      <Video
-        source={welcomeVideoSource}
+      <VideoView
+        player={player}
         style={StyleSheet.absoluteFill}
-        resizeMode={ResizeMode.COVER}
-        shouldPlay
-        isLooping={false}
-        onPlaybackStatusUpdate={onPlaybackStatusUpdate}
-        onError={(e) => {
-          if (__DEV__) console.warn('[WelcomeVideo] playback error', e);
-          finish();
-        }}
+        contentFit="cover"
+        nativeControls={false}
+        surfaceType="textureView"
       />
       <View style={styles.skipWrap} pointerEvents="box-none">
         <Pressable style={styles.skipBtn} onPress={finish} accessibilityRole="button">

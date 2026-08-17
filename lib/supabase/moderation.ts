@@ -1,4 +1,8 @@
 import type { CleanupSpot } from '../../features/cleanupSpots/cleanupSpot.types';
+import {
+  classifyCleanupErrorLogged,
+  type CleanupActionErrorCode,
+} from '../../features/cleanupSpots/cleanupActionError';
 import { getCurrentAuthUserId } from './cleanupSpots';
 import { getSupabase, isSupabaseConfigured } from './client';
 
@@ -82,78 +86,77 @@ export async function fetchModerationQueue(): Promise<CleanupSpot[]> {
   return (data as QueueRow[] | null)?.map(mapQueueRow) ?? [];
 }
 
-export async function approveReportSpot(spotId: string): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false;
+export type ModerationActionResult = {
+  ok: boolean;
+  errorCode: CleanupActionErrorCode | null;
+};
 
-  const { data, error } = await getSupabase()
-    .from('cleanup_spots')
-    .update({ status: 'open' })
-    .eq('id', spotId)
-    .eq('status', 'pending_review')
-    .select('id');
-
-  if (error) {
-    if (__DEV__) console.warn('[moderation] approve report failed', error.message);
-    return false;
+async function runModerationUpdate(
+  scope: string,
+  run: () => PromiseLike<{ data: { id?: string }[] | null; error: unknown }>
+): Promise<ModerationActionResult> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, errorCode: 'missing_supabase' };
   }
 
-  return (data?.length ?? 0) > 0;
+  try {
+    const { data, error } = await run();
+    if (error) {
+      return { ok: false, errorCode: classifyCleanupErrorLogged(scope, error) };
+    }
+    if (!data?.length) {
+      return { ok: false, errorCode: 'already_processed' };
+    }
+    return { ok: true, errorCode: null };
+  } catch (e) {
+    return { ok: false, errorCode: classifyCleanupErrorLogged(scope, e) };
+  }
 }
 
-export async function rejectReportSpot(spotId: string): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false;
-
-  const { data, error } = await getSupabase()
-    .from('cleanup_spots')
-    .update({ status: 'rejected' })
-    .eq('id', spotId)
-    .eq('status', 'pending_review')
-    .select('id');
-
-  if (error) {
-    if (__DEV__) console.warn('[moderation] reject report failed', error.message);
-    return false;
-  }
-
-  return (data?.length ?? 0) > 0;
+export async function approveReportSpot(spotId: string): Promise<ModerationActionResult> {
+  return runModerationUpdate('moderation.approveReport', async () =>
+    getSupabase()
+      .from('cleanup_spots')
+      .update({ status: 'open' })
+      .eq('id', spotId)
+      .eq('status', 'pending_review')
+      .select('id')
+  );
 }
 
-export async function approveCleanupSpot(spotId: string): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false;
-
-  const { data, error } = await getSupabase()
-    .from('cleanup_spots')
-    .update({ status: 'cleaned', cleaned_at: new Date().toISOString() })
-    .eq('id', spotId)
-    .eq('status', 'pending_cleanup')
-    .select('id');
-
-  if (error) {
-    if (__DEV__) console.warn('[moderation] approve cleanup failed', error.message);
-    return false;
-  }
-
-  return (data?.length ?? 0) > 0;
+export async function rejectReportSpot(spotId: string): Promise<ModerationActionResult> {
+  return runModerationUpdate('moderation.rejectReport', async () =>
+    getSupabase()
+      .from('cleanup_spots')
+      .update({ status: 'rejected' })
+      .eq('id', spotId)
+      .eq('status', 'pending_review')
+      .select('id')
+  );
 }
 
-export async function rejectCleanupSpot(spotId: string): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false;
+export async function approveCleanupSpot(spotId: string): Promise<ModerationActionResult> {
+  return runModerationUpdate('moderation.approveCleanup', async () =>
+    getSupabase()
+      .from('cleanup_spots')
+      .update({ status: 'cleaned', cleaned_at: new Date().toISOString() })
+      .eq('id', spotId)
+      .eq('status', 'pending_cleanup')
+      .select('id')
+  );
+}
 
-  const { data, error } = await getSupabase()
-    .from('cleanup_spots')
-    .update({
-      status: 'open',
-      cleaned_by: null,
-      proof_path: null,
-    })
-    .eq('id', spotId)
-    .eq('status', 'pending_cleanup')
-    .select('id');
-
-  if (error) {
-    if (__DEV__) console.warn('[moderation] reject cleanup failed', error.message);
-    return false;
-  }
-
-  return (data?.length ?? 0) > 0;
+export async function rejectCleanupSpot(spotId: string): Promise<ModerationActionResult> {
+  return runModerationUpdate('moderation.rejectCleanup', async () =>
+    getSupabase()
+      .from('cleanup_spots')
+      .update({
+        status: 'open',
+        cleaned_by: null,
+        proof_path: null,
+      })
+      .eq('id', spotId)
+      .eq('status', 'pending_cleanup')
+      .select('id')
+  );
 }

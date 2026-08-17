@@ -1,8 +1,16 @@
+import {
+  RARE_CREATURE_SPAWN_CHANCE_BASE,
+  RARE_CREATURE_SPAWN_CHANCE_VETIVER_BUFF,
+} from '../creatures/rareSpawn.constants';
 import type { ActiveBuffsSave, ConsumableBuffKind, CraftedItemId } from '../../lib/shared/types';
 
 export const CONSUMABLE_BUFF_DURATION_MS = 15 * 60 * 1000;
 
-export const CONSUMABLE_ITEM_IDS: ConsumableBuffKind[] = ['galleys_tail', 'flora_drone'];
+export const CONSUMABLE_ITEM_IDS: ConsumableBuffKind[] = [
+  'galleys_tail',
+  'flora_drone',
+  'vetiver_perfume',
+];
 
 export function isConsumableItem(id: CraftedItemId): id is ConsumableBuffKind {
   return (CONSUMABLE_ITEM_IDS as readonly string[]).includes(id);
@@ -81,4 +89,31 @@ export function isCreatureCareDistanceBypassed(
   now = Date.now()
 ): boolean {
   return devBypass || isBuffActive(buffs, 'flora_drone', now);
+}
+
+export function isVetiverRareSpawnBuffActive(
+  buffs: ActiveBuffsSave,
+  now = Date.now()
+): boolean {
+  return isBuffActive(buffs, 'vetiver_perfume', now);
+}
+
+/** Effective chance for map rare-creature pick & story rolls. */
+export function getRareCreatureSpawnChance(buffs: ActiveBuffsSave, now = Date.now()): number {
+  if (isVetiverRareSpawnBuffActive(buffs, now)) {
+    return RARE_CREATURE_SPAWN_CHANCE_VETIVER_BUFF;
+  }
+  return RARE_CREATURE_SPAWN_CHANCE_BASE;
+}
+
+/** Story quest base chance → buffed target when vetiver is active. */
+export function resolveStorySpawnChance(
+  baseChance: number,
+  buffs: ActiveBuffsSave,
+  now = Date.now()
+): number {
+  if (isVetiverRareSpawnBuffActive(buffs, now)) {
+    return RARE_CREATURE_SPAWN_CHANCE_VETIVER_BUFF;
+  }
+  return baseChance;
 }

@@ -21,6 +21,11 @@
       "predictiveBackGestureEnabled": false,
       "package": "com.anonymous.earthity"
     },
+    "androidNavigationBar": {
+      "backgroundColor": "#00000000",
+      "barStyle": "light-content",
+      "enforceContrast": false
+    },
     "web": {
       "output": "static",
       "favicon": "./assets/images/favicon.png"
@@ -43,13 +48,21 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
+          "image": "./assets/E_Icon.png",
+          "imageWidth": 112,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
+          "backgroundColor": "#071c1c",
           "dark": {
-            "backgroundColor": "#000000"
+            "image": "./assets/E_Icon.png",
+            "backgroundColor": "#071c1c"
           }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#5aad6a",
+          "defaultChannel": "earthity-default"
         }
       ]
     ],

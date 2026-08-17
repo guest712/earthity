@@ -14,5 +14,5 @@
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
   ],
-  "exclude": ["node_modules", "app/(tabs)"]
+  "exclude": ["node_modules", "app/(tabs)", "legacy"]
 }

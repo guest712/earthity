@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 
 import { homeScreenStyles as styles } from './homeScreen.styles';
 
@@ -40,7 +40,7 @@ export default function HomeMapControls({
       : `N${autoCompass2DEnabled ? '✓' : '✕'}`;
 
   return (
-    <View style={styles.mapControlsRow}>
+    <View style={styles.mapControlsColumn}>
       <TouchableOpacity
         style={[styles.mapBtn, styles.mapControlsTrigger, expanded && styles.mapBtnActive]}
         onPress={toggleExpanded}
@@ -53,12 +53,7 @@ export default function HomeMapControls({
 
       {expanded ? (
         <View style={styles.mapControlsBar}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.mapControlsBarContent}
-            keyboardShouldPersistTaps="handled"
-          >
+          <View style={styles.mapControlsBarContent}>
             <TouchableOpacity
               style={[styles.mapBtnCompact, mapTileStyle === 'standard' && styles.mapBtnActive]}
               onPress={onSelectStandardMap}
@@ -91,7 +86,7 @@ export default function HomeMapControls({
                 <Text style={styles.mapBtnText}>📍</Text>
               </TouchableOpacity>
             ) : null}
-          </ScrollView>
+          </View>
         </View>
       ) : null}
     </View>

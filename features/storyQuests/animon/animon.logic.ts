@@ -1,6 +1,6 @@
 import type { SpawnedCreature } from '../../../lib/shared/types';
 import { getDistance } from '../../../lib/shared/game-utils';
-import type { AnimonStorySave } from '../storyQuest.types';
+import type { AnimonStorySave } from '../../../lib/shared/storyQuest.types';
 import {
   ANIMON_CREATURE_ID,
   ANIMON_MAX_SPAWN_RADIUS_M,
@@ -80,6 +80,7 @@ export function rollAnimonSpawn(params: {
   tutorialCompleted: boolean;
   now?: number;
   rng?: number;
+  spawnChance?: number;
 }): AnimonStorySave {
   const {
     save,
@@ -95,7 +96,7 @@ export function rollAnimonSpawn(params: {
   }
 
   const nextRollAt = { ...save, lastSpawnRollAt: now };
-  if (rng >= ANIMON_SPAWN_CHANCE) {
+  if (rng >= (params.spawnChance ?? ANIMON_SPAWN_CHANCE)) {
     return nextRollAt;
   }
 

@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert } from '../ui/appAlert';
 import type { Region } from 'react-native-maps';
 
+import type { CleanupActionErrorCode } from '../../features/cleanupSpots/cleanupActionError';
 import {
   CLEANUP_SPOT_PLACE_MAX_DISTANCE_M,
   CLEANUP_SPOTS_FETCH_DEBOUNCE_MS,
 } from '../../features/cleanupSpots/cleanupSpot.constants';
 import { computeCleanupCleaningRewards } from '../../features/cleanupSpots/cleanupReward';
-import type { CleanupSpot, CleanupSpotKind, MapLatLng } from '../../features/cleanupSpots/cleanupSpot.types';
+import type { CleanupSpot, CleanupSpotKind, CleanupSpotRewardTier, MapLatLng } from '../../features/cleanupSpots/cleanupSpot.types';
+import type { UserLocationSource } from '../../features/location/useLocationState';
 import type { LocaleStrings } from '../i18n/locale-strings';
 import { getDistance } from '../shared/game-utils';
 import { mapRegionForCoordinate } from '../map/mapCameraConstants';
@@ -33,36 +35,31 @@ import {
   submitCleanupProof,
 } from '../supabase/cleanupSpots';
 import { isSupabaseConfigured } from '../supabase/client';
+import {
+  alertCleanupActionError,
+  alertCleanupPhotoCaptureError,
+} from './cleanupActionAlerts';
 
-type CleanupRewardGrant = {
-  dobri: number;
-  xp: number;
-  multiplier: number;
+type CleanupRewardGrant = ReturnType<typeof computeCleanupCleaningRewards> & {
+  rewardId: string;
+  footprint?: {
+    latitude: number;
+    longitude: number;
+    rewardTier: CleanupSpotRewardTier;
+  };
 };
 
 type Args = {
   t: LocaleStrings;
   location: MapLatLng | null;
+  locationSource: UserLocationSource;
   mapRegion: Region | null;
   devBypassDistance: boolean;
-  onGrantCleanupReward: (grant: CleanupRewardGrant) => void;
+  onGrantCleanupReward: (grant: CleanupRewardGrant) => Promise<boolean>;
 };
 
-function alertCleanupSaveError(
-  t: LocaleStrings,
-  errorCode: string | null | undefined,
-  detail: string | null | undefined
-) {
-  if (errorCode === 'schema_outdated') {
-    Alert.alert(t.cleanupReportError, t.cleanupReportErrorMigration);
-    return;
-  }
-  if (errorCode === 'description_required') {
-    Alert.alert(t.cleanupReportError, t.cleanupPlacementDescriptionRequired);
-    return;
-  }
-  const body = detail ? t.cleanupReportErrorDetail.replace('{detail}', detail) : undefined;
-  Alert.alert(t.cleanupReportError, body);
+function locationErrorCode(source: UserLocationSource): CleanupActionErrorCode {
+  return source === 'denied' ? 'location_permission' : 'location_unavailable';
 }
 
 function mergeSpotsById(...lists: CleanupSpot[][]): CleanupSpot[] {
@@ -82,6 +79,7 @@ function newReportFileId(): string {
 export function useCleanupSpotsMap({
   t,
   location,
+  locationSource,
   mapRegion,
   devBypassDistance,
   onGrantCleanupReward,
@@ -102,15 +100,30 @@ export function useCleanupSpotsMap({
 
     const unclaimed = await fetchUnclaimedCleanupRewards(userId);
     const rewardable = unclaimed.filter((spot) => spot.kind !== 'help');
-    if (rewardable.length === 0) return;
+      if (rewardable.length === 0) return;
 
-    for (const spot of rewardable) {
-      onGrantCleanupReward(computeCleanupCleaningRewards(spot));
-      await claimCleanupReward(spot.id);
-    }
+      let grantedCount = 0;
+      for (const spot of rewardable) {
+        const locallyGranted = await onGrantCleanupReward({
+          rewardId: spot.id,
+          ...computeCleanupCleaningRewards(spot),
+          footprint: {
+            latitude: spot.latitude,
+            longitude: spot.longitude,
+            rewardTier: spot.rewardTier,
+          },
+        });
+        const acknowledged = await claimCleanupReward(spot.id);
+        if (!acknowledged && __DEV__) {
+          console.warn('[cleanupSpots] reward acknowledgement will retry', spot.id);
+        }
+        if (locallyGranted) grantedCount += 1;
+      }
 
-    Alert.alert(t.cleanupRewardApprovedTitle, t.cleanupRewardApprovedBody);
-  }, [onGrantCleanupReward, t]);
+      if (grantedCount > 0) {
+        Alert.alert(t.cleanupRewardApprovedTitle, t.cleanupRewardApprovedBody);
+      }
+    }, [onGrantCleanupReward, t]);
 
   const refreshSpots = useCallback(
     async (region: Region) => {
@@ -201,7 +214,7 @@ export function useCleanupSpotsMap({
         '{count}',
         String(ownActive.length > 0 ? ownActive.length : 3)
       );
-      Alert.alert(t.cleanupReportActiveLimitTitle, limitBody);
+      Alert.alert(t.cleanupReportActiveLimitTitle, limitBody, undefined, { tone: 'warning' });
     },
     [t]
   );
@@ -209,13 +222,13 @@ export function useCleanupSpotsMap({
   const submitPlacementAt = useCallback(
     (coord: MapLatLng, kind: CleanupSpotKind, note: string) => {
       if (!isSupabaseConfigured()) {
-        Alert.alert(t.cleanupReportError);
+        alertCleanupActionError(t, 'missing_supabase');
         return;
       }
 
       const trimmedNote = note.trim();
       if (kind === 'help' && !trimmedNote) {
-        Alert.alert(t.cleanupReportError, t.cleanupPlacementDescriptionRequired);
+        alertCleanupActionError(t, 'description_required');
         return;
       }
 
@@ -224,11 +237,11 @@ export function useCleanupSpotsMap({
         try {
           const userId = await getCurrentAuthUserId();
           if (!userId) {
-            Alert.alert(t.cleanupReportError);
+            alertCleanupActionError(t, 'not_authenticated');
             return;
           }
 
-          const { spot, error, errorCode } = await createCleanupSpotAt(coord.latitude, coord.longitude, {
+          const { spot, errorCode } = await createCleanupSpotAt(coord.latitude, coord.longitude, {
             kind,
             reportPhotoPath,
             note: trimmedNote || t.cleanupReportMessage,
@@ -237,11 +250,14 @@ export function useCleanupSpotsMap({
             await handleActiveLimitError(userId);
             return;
           }
-          if (error || !spot) {
-            alertCleanupSaveError(t, errorCode, error);
+          if (errorCode || !spot) {
+            alertCleanupActionError(t, errorCode ?? 'unknown');
             return;
           }
           await finalizeCreatedSpot(spot);
+        } catch (e) {
+          alertCleanupActionError(t, 'unknown');
+          if (__DEV__) console.warn('[cleanupSpots] create help failed', e);
         } finally {
           setIsSubmitting(false);
         }
@@ -270,25 +286,23 @@ export function useCleanupSpotsMap({
               try {
                 const userId = await getCurrentAuthUserId();
                 if (!userId) {
-                  Alert.alert(t.cleanupReportError);
+                  alertCleanupActionError(t, 'not_authenticated');
                   return;
                 }
 
                 const capture = await captureCleanupPhoto();
                 if (!capture.ok) {
-                  if (capture.reason === 'denied') {
-                    Alert.alert(t.cleanupSpotTitle, t.cleanupPhotoPermissionDenied);
-                  }
+                  alertCleanupPhotoCaptureError(t, capture.reason);
                   return;
                 }
 
                 const upload = await uploadReportPhoto(userId, newReportFileId(), capture.uri);
-                if ('error' in upload) {
-                  Alert.alert(t.cleanupPhotoUploadFailed, upload.error);
+                if (!upload.ok) {
+                  alertCleanupActionError(t, upload.errorCode);
                   return;
                 }
 
-                const { spot, error, errorCode } = await createCleanupSpotAt(
+                const { spot, errorCode } = await createCleanupSpotAt(
                   coord.latitude,
                   coord.longitude,
                   {
@@ -301,11 +315,14 @@ export function useCleanupSpotsMap({
                   await handleActiveLimitError(userId);
                   return;
                 }
-                if (error || !spot) {
-                  alertCleanupSaveError(t, errorCode, error);
+                if (errorCode || !spot) {
+                  alertCleanupActionError(t, errorCode ?? 'unknown');
                   return;
                 }
                 await finalizeCreatedSpot(spot);
+              } catch (e) {
+                alertCleanupActionError(t, 'unknown');
+                if (__DEV__) console.warn('[cleanupSpots] create trash failed', e);
               } finally {
                 setIsSubmitting(false);
               }
@@ -322,7 +339,7 @@ export function useCleanupSpotsMap({
       if (!placementMode || !location) return;
 
       if (!isWithinPlacementRadius(coord)) {
-        Alert.alert(t.cleanupPlacementTooFarTitle, t.cleanupPlacementTooFarBody);
+        alertCleanupActionError(t, 'too_far');
         return;
       }
 
@@ -341,11 +358,11 @@ export function useCleanupSpotsMap({
 
   const onPressReportTrash = useCallback(() => {
     if (!location) {
-      Alert.alert(t.cleanupReportNoLocation);
+      alertCleanupActionError(t, locationErrorCode(locationSource));
       return;
     }
     if (!isSupabaseConfigured()) {
-      Alert.alert(t.cleanupReportError);
+      alertCleanupActionError(t, 'missing_supabase');
       return;
     }
 
@@ -358,7 +375,7 @@ export function useCleanupSpotsMap({
     setDraftCoordinate(null);
     setDraftKind('trash');
     setDraftNote('');
-  }, [exitPlacementMode, location, placementMode, t]);
+  }, [exitPlacementMode, location, locationSource, placementMode, t]);
 
   const onPressSpot = useCallback(
     (spot: CleanupSpot) => {
@@ -384,9 +401,9 @@ export function useCleanupSpotsMap({
             void (async () => {
               setIsSubmitting(true);
               try {
-                const { ok, error: helpError } = await respondToHelpSpot(selectedSpot.id);
+                const { ok, errorCode: helpError } = await respondToHelpSpot(selectedSpot.id);
                 if (!ok) {
-                  alertCleanupSaveError(t, helpError?.includes('kind') ? 'schema_outdated' : null, helpError);
+                  alertCleanupActionError(t, helpError ?? 'unknown');
                   return;
                 }
                 setSelectedSpot(null);
@@ -417,38 +434,28 @@ export function useCleanupSpotsMap({
               try {
                 const userId = await getCurrentAuthUserId();
                 if (!userId) {
-                  Alert.alert(t.cleanupReportError);
+                  alertCleanupActionError(t, 'not_authenticated');
                   return;
                 }
 
                 const capture = await captureCleanupPhoto();
                 if (!capture.ok) {
-                  if (capture.reason === 'denied') {
-                    Alert.alert(t.cleanupSpotTitle, t.cleanupPhotoPermissionDenied);
-                  }
+                  alertCleanupPhotoCaptureError(t, capture.reason);
                   return;
                 }
 
                 const upload = await uploadProofPhoto(userId, selectedSpot.id, capture.uri);
-                if ('error' in upload) {
-                  Alert.alert(t.cleanupPhotoUploadFailed, upload.error);
+                if (!upload.ok) {
+                  alertCleanupActionError(t, upload.errorCode);
                   return;
                 }
 
-                const { ok, error: cleanError } = await submitCleanupProof(
+                const { ok, errorCode: cleanError } = await submitCleanupProof(
                   selectedSpot.id,
                   upload.path
                 );
                 if (!ok) {
-                  alertCleanupSaveError(
-                    t,
-                    cleanError?.includes('proof') ||
-                      cleanError?.includes('column') ||
-                      cleanError?.includes('pending_cleanup')
-                      ? 'schema_outdated'
-                      : null,
-                    cleanError
-                  );
+                  alertCleanupActionError(t, cleanError ?? 'unknown');
                   return;
                 }
                 setSelectedSpot(null);
@@ -478,9 +485,9 @@ export function useCleanupSpotsMap({
           void (async () => {
             setIsSubmitting(true);
             try {
-              const ok = await deleteOwnCleanupSpot(selectedSpot.id);
+              const { ok, errorCode } = await deleteOwnCleanupSpot(selectedSpot.id);
               if (!ok) {
-                Alert.alert(t.cleanupReportError);
+                alertCleanupActionError(t, errorCode ?? 'unknown');
                 return;
               }
               setSpots((prev) => prev.filter((s) => s.id !== selectedSpot.id));
@@ -488,6 +495,9 @@ export function useCleanupSpotsMap({
               if (mapRegion) {
                 await refreshSpots(mapRegion);
               }
+            } catch (e) {
+              alertCleanupActionError(t, 'unknown');
+              if (__DEV__) console.warn('[cleanupSpots] delete failed', e);
             } finally {
               setIsSubmitting(false);
             }
@@ -503,9 +513,9 @@ export function useCleanupSpotsMap({
     void (async () => {
       setIsSubmitting(true);
       try {
-        const ok = await acknowledgeOwnerCleanupSpot(selectedSpot.id);
+        const { ok, errorCode } = await acknowledgeOwnerCleanupSpot(selectedSpot.id);
         if (!ok) {
-          Alert.alert(t.cleanupReportError, t.cleanupReportErrorMigration);
+          alertCleanupActionError(t, errorCode ?? 'unknown');
           return;
         }
         setSpots((prev) => prev.filter((s) => s.id !== selectedSpot.id));
@@ -513,6 +523,9 @@ export function useCleanupSpotsMap({
         if (mapRegion) {
           await refreshSpots(mapRegion);
         }
+      } catch (e) {
+        alertCleanupActionError(t, 'unknown');
+        if (__DEV__) console.warn('[cleanupSpots] owner acknowledge failed', e);
       } finally {
         setIsSubmitting(false);
       }

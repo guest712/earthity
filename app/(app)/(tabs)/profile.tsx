@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/lib/auth/AuthContext';
@@ -8,9 +8,10 @@ import { useTranslation } from '../../../lib/i18n/useTranslation';
 import { useFocusEffect } from '@react-navigation/native';
 import { DEFAULT_AVATAR_ID, getAvatarById } from '../../../features/profile/avatar.constants';
 import { getSelectableAvatars } from '../../../features/profile/avatar.logic';
-import { ProfileAchievementsPanel } from '../../../components/profile/ProfileAchievementsPanel';
 import { ProfileStatsPanel } from '../../../components/profile/ProfileStatsPanel';
+import { useMapShellOverlay } from '../../../lib/map/MapShellOverlayContext';
 import { isCurrentUserModerator } from '../../../lib/supabase/moderation';
+import { useFeatureGate } from '../../../lib/tutorial/FeatureGateContext';
 
 const getLevelKey = (xp: number) =>
   xp < 50 ? 'level1' : xp < 150 ? 'level2' : xp < 300 ? 'level3' : 'level4';
@@ -23,12 +24,29 @@ type AvailableTitle = {
   emoji: string;
 };
 
-function parseProfileTabParam(
-  raw: string | string[] | undefined
-): 'profile' | 'stats' | 'achievements' | 'settings' | undefined {
+type ProfileTab = 'profile' | 'stats' | 'achievements' | 'diary' | 'settings';
+
+function parseProfileTabParam(raw: string | string[] | undefined): ProfileTab | undefined {
   const v = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw[0] : undefined;
-  if (v === 'profile' || v === 'stats' || v === 'achievements' || v === 'settings') return v;
+  if (
+    v === 'profile' ||
+    v === 'stats' ||
+    v === 'achievements' ||
+    v === 'diary' ||
+    v === 'settings'
+  ) {
+    return v;
+  }
   return undefined;
+}
+
+function isProfileTabAllowed(
+  tab: ProfileTab,
+  isFeatureUnlocked: (feature: 'achievements' | 'diary') => boolean
+): boolean {
+  if (tab === 'achievements') return isFeatureUnlocked('achievements');
+  if (tab === 'diary') return isFeatureUnlocked('diary');
+  return true;
 }
 
 type ProfileSegmentTabProps = {
@@ -91,9 +109,64 @@ function SettingsSection() {
 }
 
 export default function ProfileScreen() {
+  const { isFeatureUnlocked } = useFeatureGate();
+  const { openOverlay } = useMapShellOverlay();
   const { t, lang } = useTranslation();
   const params = useLocalSearchParams<{ profileTab?: string | string[] }>();
-  const [activeTab, setActiveTab] = useState<'profile' | 'stats' | 'achievements' | 'settings'>('profile');
+  const paramTab = parseProfileTabParam(params.profileTab);
+  const [overrideTab, setOverrideTab] = useState<ProfileTab | null>(null);
+
+  const openAchievementsOverlay = useCallback(() => {
+    openOverlay('achievements');
+    router.navigate('/');
+  }, [openOverlay]);
+
+  const openDiaryOverlay = useCallback(() => {
+    openOverlay('diary');
+    router.navigate('/');
+  }, [openOverlay]);
+
+  useEffect(() => {
+    if (paramTab === 'achievements' && isFeatureUnlocked('achievements')) {
+      openOverlay('achievements');
+      router.replace('/');
+      return;
+    }
+    if (paramTab === 'diary' && isFeatureUnlocked('diary')) {
+      openOverlay('diary');
+      router.replace('/');
+      return;
+    }
+    if (paramTab !== undefined) {
+      setOverrideTab(null);
+    }
+  }, [isFeatureUnlocked, openOverlay, paramTab]);
+
+  const requestedTab = overrideTab ?? paramTab ?? 'profile';
+  const activeTab =
+    requestedTab === 'achievements' || requestedTab === 'diary'
+      ? 'profile'
+      : isProfileTabAllowed(requestedTab, isFeatureUnlocked)
+        ? requestedTab
+        : 'profile';
+
+  const selectTab = useCallback(
+    (tab: ProfileTab) => {
+      if (tab === 'achievements') {
+        openAchievementsOverlay();
+        return;
+      }
+      if (tab === 'diary') {
+        openDiaryOverlay();
+        return;
+      }
+      setOverrideTab(tab);
+      if (paramTab !== undefined) {
+        router.replace('/profile');
+      }
+    },
+    [openAchievementsOverlay, openDiaryOverlay, paramTab]
+  );
 
   const [dobri, setDobri] = useState(0);
   const [xp, setXp] = useState(0);
@@ -107,14 +180,6 @@ export default function ProfileScreen() {
   const [unlockedAvatars, setUnlockedAvatars] = useState<string[]>([]);
   const [availableTitles, setAvailableTitles] = useState<AvailableTitle[]>([]);
   const [selectedTitleId, setSelectedTitleId] = useState('');
-
-  useLayoutEffect(() => {
-    const next = parseProfileTabParam(params.profileTab);
-    if (next !== undefined && params.profileTab !== undefined) {
-      setActiveTab(next);
-      router.replace('/profile');
-    }
-  }, [params.profileTab]);
 
   const currentAvatar = getAvatarById(avatar) ?? getAvatarById(DEFAULT_AVATAR_ID)!;
   const selectableAvatars = getSelectableAvatars(unlockedAvatars);
@@ -203,28 +268,35 @@ export default function ProfileScreen() {
       >
         <ProfileSegmentTab
           active={activeTab === 'profile'}
-          onPress={() => setActiveTab('profile')}
+          onPress={() => selectTab('profile')}
           emoji="👤"
           title={t.profileTabProfile}
           description={t.profileTabProfileDesc}
         />
         <ProfileSegmentTab
           active={activeTab === 'stats'}
-          onPress={() => setActiveTab('stats')}
+          onPress={() => selectTab('stats')}
           emoji="📊"
           title={t.profileTabStats}
           description={t.profileTabStatsDesc}
         />
-        <ProfileSegmentTab
-          active={activeTab === 'achievements'}
-          onPress={() => setActiveTab('achievements')}
+        {isFeatureUnlocked('achievements') ? <ProfileSegmentTab
+          active={false}
+          onPress={() => selectTab('achievements')}
           emoji="🏆"
           title={t.tabAwards}
           description={t.profileTabAchievementsDesc}
-        />
+        /> : null}
+        {isFeatureUnlocked('diary') ? <ProfileSegmentTab
+          active={false}
+          onPress={() => selectTab('diary')}
+          emoji="📖"
+          title={t.profileTabDiary}
+          description={t.profileTabDiaryDesc}
+        /> : null}
         <ProfileSegmentTab
           active={activeTab === 'settings'}
-          onPress={() => setActiveTab('settings')}
+          onPress={() => selectTab('settings')}
           emoji="⚙️"
           title={t.profileTabSettings}
           description={t.profileTabSettingsDesc}
@@ -317,12 +389,6 @@ export default function ProfileScreen() {
         {activeTab === 'stats' && (
           <View style={styles.panelSection}>
             <ProfileStatsPanel />
-          </View>
-        )}
-
-        {activeTab === 'achievements' && (
-          <View style={styles.panelSection}>
-            <ProfileAchievementsPanel />
           </View>
         )}
 

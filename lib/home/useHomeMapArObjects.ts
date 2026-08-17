@@ -7,8 +7,8 @@ import { MAP_3D_OVERLAY_ENABLED } from '../dev/map3dRuntime';
 import { resolveCreatureARAppearance } from '../shared/game-engine';
 import type { CareDiaryEntry, SpawnedCreature } from '../shared/types';
 
-const PLAYER_MAP_MODEL = require('../../assets/models/test_wolf1.glb');
-const PLAYER_MAP_HEADING_OFFSET_DEG = 150;
+const PLAYER_MAP_MODEL = require('../../assets/models/characters/test_humanoid.glb');
+const PLAYER_MAP_HEADING_OFFSET_DEG = 180;
 
 /** Auto-fit: largest model dimension on screen, px. Unit-proof (cm vs m GLB exports). */
 const MAP_MODEL_FIT_PX = 60;
@@ -65,6 +65,10 @@ export function useHomeMapArObjects({
         headingOffsetDeg: PLAYER_MAP_HEADING_OFFSET_DEG,
         followCompass: true,
         locomotion: true,
+        locomotionClipHints: {
+          idle: ['Idle'],
+          walk: ['Walk'],
+        },
         fallbackProjectionCenter: true,
         pose: 'auto',
       });

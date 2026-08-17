@@ -57,6 +57,29 @@ function AlignOrthoToOverlayPx({ width, height }: { width: number; height: numbe
 /** Hysteresis band for locomotion idle/walk flip (must be ENTER > EXIT). */
 const LOC_WALK_BLEND_ENTER = 0.42;
 const LOC_WALK_BLEND_EXIT = 0.26;
+const LOC_WALK_MIN_SPEED_MPS = 0.45;
+const LOC_WALK_MIN_DISTANCE_M = 1.2;
+/** Must outlive the foreground GPS interval so Walk stays continuous between fixes. */
+const LOC_WALK_SIGNAL_HOLD_MS = 6_500;
+
+/** Smooth asynchronous native-map projection samples without making AR feel floaty. */
+const AR_POSITION_DAMP_RATE = 18;
+const AR_ROTATION_DAMP_RATE = 14;
+const AR_POSITION_SNAP_DISTANCE_PX = 180;
+
+function frameDampAlpha(rate: number, deltaSeconds: number): number {
+  return 1 - Math.exp(-rate * Math.min(Math.max(deltaSeconds, 0), 0.1));
+}
+
+function dampAngleRad(
+  current: number,
+  target: number,
+  alpha: number
+): number {
+  const rawDelta = target - current;
+  const shortestDelta = Math.atan2(Math.sin(rawDelta), Math.cos(rawDelta));
+  return current + shortestDelta * alpha;
+}
 
 /** Player AR debug (inner transform + `Model.debugPlayerGltf`). Must stay `false` for normal map. */
 const DEBUG_PLAYER_AR_MODEL = false;
@@ -232,6 +255,9 @@ function ARNode({
   // then we keep the model hidden so it never flashes at screen-center (which
   // visually looks like the model is "stuck" to whatever marker is there).
   const posRef = useRef<{ x: number; y: number } | null>(null);
+  /** Rendered transform; follows discrete native projection samples smoothly. */
+  const displayPosRef = useRef<{ x: number; y: number } | null>(null);
+  const displayYawRef = useRef<number | null>(null);
   const inflightRef = useRef(false);
   const measuredRef = useRef(false);
 
@@ -282,6 +308,8 @@ function ARNode({
     locomotionAnimRef.current = 'idle';
     lastWalkSignalAtRef.current = null;
     posRef.current = null;
+    displayPosRef.current = null;
+    displayYawRef.current = null;
     lastKnownPosRef.current = null;
     lastBboxSizeSqRef.current = 0;
     lastCoordRef.current = null;
@@ -316,16 +344,18 @@ function ARNode({
         const d = getDistance(prev.lat, prev.lng, cur.lat, cur.lng);
         const dtMs = Math.max(Math.min(now - prev.t, 30_000), 80);
         const speed = d / (dtMs / 1000);
-        if (speed > 0.28 && d > 0.55) {
+        if (
+          speed > LOC_WALK_MIN_SPEED_MPS &&
+          d > LOC_WALK_MIN_DISTANCE_M
+        ) {
           lastWalkSignalAtRef.current = now;
         }
         locomotionPrevGeoRef.current = { lat: cur.lat, lng: cur.lng, t: now };
       }
 
-      const HOLD_WALK_SIGNAL_MS = 750;
       const moveTarget =
         lastWalkSignalAtRef.current !== null &&
-        now - lastWalkSignalAtRef.current < HOLD_WALK_SIGNAL_MS
+        now - lastWalkSignalAtRef.current < LOC_WALK_SIGNAL_HOLD_MS
           ? 1
           : 0;
 
@@ -464,7 +494,24 @@ function ARNode({
       return;
     }
     lastKnownPosRef.current = screenPos;
-    a.position.set(screenPos.x, screenPos.y, 0);
+    const displayPos = displayPosRef.current;
+    if (displayPos == null) {
+      displayPosRef.current = { x: screenPos.x, y: screenPos.y };
+      a.position.set(screenPos.x, screenPos.y, 0);
+    } else {
+      const dx = screenPos.x - displayPos.x;
+      const dy = screenPos.y - displayPos.y;
+      const snapDistanceSq = AR_POSITION_SNAP_DISTANCE_PX ** 2;
+      if (dx * dx + dy * dy >= snapDistanceSq) {
+        displayPos.x = screenPos.x;
+        displayPos.y = screenPos.y;
+      } else {
+        const alpha = frameDampAlpha(AR_POSITION_DAMP_RATE, delta);
+        displayPos.x += dx * alpha;
+        displayPos.y += dy * alpha;
+      }
+      a.position.set(displayPos.x, displayPos.y, 0);
+    }
 
     const mapBearingDeg = mapCameraHeadingRef?.current ?? 0;
     const anchorYawRad = object.followCompass
@@ -474,11 +521,22 @@ function ARNode({
           headingOffsetDeg
         )
       : overlayWorldYawRad(modelYawDeg, mapBearingDeg, headingOffsetDeg);
+    const targetDisplayYawRad = -anchorYawRad;
+    const previousDisplayYawRad = displayYawRef.current;
+    const displayYawRad =
+      previousDisplayYawRad == null
+        ? targetDisplayYawRad
+        : dampAngleRad(
+            previousDisplayYawRad,
+            targetDisplayYawRad,
+            frameDampAlpha(AR_ROTATION_DAMP_RATE, delta)
+          );
+    displayYawRef.current = displayYawRad;
     const flatAdj = object.flatPoseAdjust;
     const uprightAdj = object.uprightPoseAdjust;
     const onTiltedMap = mapMode === '3D_Tilt';
     if (pose === 'flat') {
-      a.rotation.set(0, 0, -anchorYawRad);
+      a.rotation.set(0, 0, displayYawRad);
       ps.rotation.set(
         mapFlatPoseRotationX(flatAdj?.x ?? 0, onTiltedMap),
         flatAdj?.y ?? 0,
@@ -502,12 +560,15 @@ function ARNode({
         footLift,
         -rawCenterRef.current.z * effScale
       );
-      a.rotation.set(0, -anchorYawRad, 0);
+      // Keep the map-slope correction independent from the model heading.
+      // Applying yaw on the parent made the pitch axis rotate with every
+      // creature, so the same ground lean looked like a random left/right roll.
+      a.rotation.set(0, 0, 0);
       ps.rotation.set(onTiltedMap ? mapTiltUprightPoseRotationX() : 0, 0, 0);
       ps.scale.set(1, 1, 1);
       ps.position.set(0, 0, 0);
       yp.position.set(0, 0, 0);
-      yp.rotation.set(0, 0, 0);
+      yp.rotation.set(0, displayYawRad, 0);
       mo.rotation.set(
         uprightAdj?.x ?? 0,
         uprightAdj?.y ?? 0,
@@ -565,6 +626,7 @@ export default function MapARScene({
   mapRegion,
   regionTickRef,
   mapCameraHeadingRef,
+  paused = false,
   style,
 }: MapARSceneProps) {
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
@@ -581,8 +643,7 @@ export default function MapARScene({
     return () => sub.remove();
   }, []);
 
-  const runCanvasLoop =
-    appActive && objects.length > 0;
+  const runCanvasLoop = appActive && !paused && objects.length > 0;
 
   return (
     <View

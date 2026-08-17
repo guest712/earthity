@@ -11,9 +11,18 @@ type Props = {
   xpProgress: number;
   dobrikiLabel: string;
   deedsLabel: string;
+  energyLabel: string;
+  energySoonLabel: string;
+  energy: number;
+  maxEnergy: number;
   flag: string;
+  changeLanguageLabel: string;
   onPressLanguage: () => void;
   rewardAnimStyle: any;
+  showDobri?: boolean;
+  showXp?: boolean;
+  showDeeds?: boolean;
+  showEnergy?: boolean;
 };
 
 export default function HomeHeader({
@@ -26,108 +35,214 @@ export default function HomeHeader({
   xpProgress,
   dobrikiLabel,
   deedsLabel,
+  energyLabel,
+  energySoonLabel,
+  energy,
+  maxEnergy,
   flag,
+  changeLanguageLabel,
   onPressLanguage,
   rewardAnimStyle,
+  showDobri = true,
+  showXp = true,
+  showDeeds = true,
+  showEnergy = true,
 }: Props) {
   return (
-    <View>
+    <View style={styles.shell} pointerEvents="box-none">
       <View style={styles.header}>
-        <View>
+        <View style={styles.identity}>
           <Text style={styles.brand}>
             Earth<Text style={styles.brandGreen}>ity</Text>
           </Text>
-          <Text style={styles.level}>{level}</Text>
-          {streak > 0 && <Text style={styles.streak}>🔥 {streak} дней</Text>}
+          {showXp ? <Text style={styles.level}>{level}</Text> : null}
         </View>
 
         <View style={styles.stats}>
-          <View style={styles.stat}>
+          {showDobri ? <View style={styles.statPill}>
             <Animated.View style={rewardAnimStyle}>
-              <Text style={styles.statNum}>{dobri}</Text>
-              <Text style={styles.statLabel}>{dobrikiLabel}</Text>
+              <Text style={styles.statNum}>◈ {dobri}</Text>
+              <Text style={styles.statLabel} numberOfLines={1}>{dobrikiLabel}</Text>
             </Animated.View>
-          </View>
+          </View> : null}
 
-          <View style={styles.stat}>
-            <Text style={styles.statNumGreen}>{deeds}</Text>
-            <Text style={styles.statLabel}>{deedsLabel}</Text>
-          </View>
+          {showDeeds ? <View style={styles.statPill}>
+            <Text style={styles.statNumGreen}>✓ {deeds}</Text>
+            <Text style={styles.statLabel} numberOfLines={1}>{deedsLabel}</Text>
+          </View> : null}
 
-          <TouchableOpacity onPress={onPressLanguage} style={{ padding: 10 }}>
-            <Text style={{ fontSize: 22 }}>{flag}</Text>
+          {showEnergy ? <View
+            style={[styles.statPill, styles.energyPill]}
+            accessibilityLabel={`${energyLabel}: ${energy}/${maxEnergy}`}
+            accessibilityHint={energy < maxEnergy ? energySoonLabel : undefined}
+          >
+            <View style={styles.energyValueRow}>
+              <View style={styles.energyIcon}>
+                <Text style={styles.energyBolt}>ϟ</Text>
+              </View>
+              <Text style={styles.energyValue}>{energy}/{maxEnergy}</Text>
+            </View>
+            <Text style={styles.statLabel} numberOfLines={1}>{energyLabel}</Text>
+          </View> : null}
+
+          <TouchableOpacity
+            onPress={onPressLanguage}
+            style={styles.languageButton}
+            accessibilityRole="button"
+            accessibilityLabel={changeLanguageLabel}
+          >
+            <Text style={styles.languageFlag}>{flag}</Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      <View style={styles.xpBarBg}>
-        <View style={[styles.xpBarFill, { width: `${xpProgress}%` }]} />
-        <Text style={styles.xpLabel}>
-          {xp} / {nextXp} XP
-        </Text>
-      </View>
+      {showXp ? <View style={styles.progressRow}>
+        {streak > 0 ? <Text style={styles.streak}>🔥 {streak}</Text> : null}
+        <View style={styles.xpBarBg}>
+          <View style={[styles.xpBarFill, { width: `${xpProgress}%` }]} />
+          <Text style={styles.xpLabel}>
+            {xp} / {nextXp} XP
+          </Text>
+        </View>
+      </View> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  shell: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    right: 8,
+    zIndex: 30,
+    borderRadius: 18,
+    paddingHorizontal: 10,
+    paddingTop: 7,
+    paddingBottom: 7,
+    backgroundColor: 'rgba(12,18,12,0.86)',
+    borderWidth: 1,
+    borderColor: 'rgba(80,116,86,0.7)',
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1a2a1a',
+    gap: 8,
+  },
+  identity: {
+    minWidth: 68,
   },
   brand: {
-    fontSize: 28,
-    fontWeight: '300',
+    fontSize: 17,
+    fontWeight: '500',
     color: '#e8f5ea',
-    letterSpacing: 1,
+    letterSpacing: 0.4,
   },
   brandGreen: {
     color: '#5aad6a',
   },
   level: {
-    fontSize: 11,
-    color: 'rgba(255,255,255,0.4)',
-    marginTop: 2,
-    letterSpacing: 2,
+    fontSize: 9,
+    color: 'rgba(232,245,234,0.55)',
+    marginTop: 1,
+    letterSpacing: 0.5,
   },
   streak: {
-    fontSize: 11,
+    fontSize: 10,
     color: '#e8c97a',
-    marginTop: 2,
-    letterSpacing: 1,
+    minWidth: 30,
+    textAlign: 'center',
   },
   stats: {
     flexDirection: 'row',
-    gap: 14,
+    flex: 1,
+    justifyContent: 'flex-end',
+    gap: 5,
     alignItems: 'center',
   },
-  stat: {
+  statPill: {
+    minWidth: 43,
+    minHeight: 36,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.055)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   statNum: {
-    fontSize: 20,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
     color: '#e8c97a',
+    textAlign: 'center',
   },
   statNumGreen: {
-    fontSize: 20,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
     color: '#5aad6a',
   },
   statLabel: {
-    fontSize: 9,
-    color: 'rgba(255,255,255,0.35)',
-    letterSpacing: 1,
+    fontSize: 7,
+    color: 'rgba(255,255,255,0.46)',
+    letterSpacing: 0.25,
+    textAlign: 'center',
+  },
+  energyPill: {
+    borderColor: 'rgba(111,191,137,0.3)',
+  },
+  energyValueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  energyIcon: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(90,173,106,0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(120,220,150,0.55)',
+  },
+  energyBolt: {
+    color: '#b8f0a8',
+    fontSize: 12,
+    lineHeight: 13,
+    fontWeight: '900',
+  },
+  energyValue: {
+    color: '#b8f0a8',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  languageButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.055)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  languageFlag: {
+    fontSize: 18,
+  },
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 6,
   },
   xpBarBg: {
-    height: 18,
-    backgroundColor: '#0f1a0f',
-    marginHorizontal: 12,
-    borderRadius: 9,
+    flex: 1,
+    height: 12,
+    backgroundColor: 'rgba(4,10,5,0.7)',
+    borderRadius: 6,
     overflow: 'hidden',
     justifyContent: 'center',
   },
@@ -140,9 +255,9 @@ const styles = StyleSheet.create({
     borderRadius: 9,
   },
   xpLabel: {
-    fontSize: 10,
-    color: 'rgba(255,255,255,0.5)',
+    fontSize: 8,
+    color: 'rgba(255,255,255,0.7)',
     textAlign: 'center',
-    letterSpacing: 1,
+    letterSpacing: 0.5,
   },
 });

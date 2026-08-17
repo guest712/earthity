@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetState
 
 import { CREATURES } from '../../features/creatures/creature.constants';
 import type { LocaleStrings } from '../i18n/locale-strings';
-import type { AnimonStorySave } from '../../features/storyQuests/storyQuest.types';
-import type { CareDiaryEntry, SpawnedCreature } from '../shared/types';
+import type { AnimonStorySave } from '../../lib/shared/storyQuest.types';
+import type { ActiveBuffsSave, CareDiaryEntry, SpawnedCreature } from '../shared/types';
 import { registerCreatureSeen } from '../shared/game-engine';
 import {
   completeAnimonTap,
@@ -13,7 +13,8 @@ import {
   pruneExpiredAnimonSpawn,
   rollAnimonSpawn,
 } from '../../features/storyQuests/animon/animon.logic';
-import { ANIMON_CREATURE_ID } from '../../features/storyQuests/animon/animon.constants';
+import { resolveStorySpawnChance } from '../../features/crafting/consumables';
+import { ANIMON_CREATURE_ID, ANIMON_SPAWN_CHANCE } from '../../features/storyQuests/animon/animon.constants';
 
 type Location = { latitude: number; longitude: number };
 
@@ -26,6 +27,7 @@ type Args = {
   isHydrated: boolean;
   creatureCareDistanceBypass: boolean;
   lastSpawnRefreshAt: number;
+  activeBuffs: ActiveBuffsSave;
   t: LocaleStrings;
 };
 
@@ -50,6 +52,7 @@ export function useAnimonStoryQuest({
   isHydrated,
   creatureCareDistanceBypass,
   lastSpawnRefreshAt,
+  activeBuffs,
   t,
 }: Args): AnimonStoryViewModel {
   const [tapSheetOpen, setTapSheetOpen] = useState(false);
@@ -75,9 +78,11 @@ export function useAnimonStoryQuest({
         baseLatitude: location.latitude,
         baseLongitude: location.longitude,
         tutorialCompleted,
+        spawnChance: resolveStorySpawnChance(ANIMON_SPAWN_CHANCE, activeBuffs),
       })
     );
   }, [
+    activeBuffs,
     animonStory.stage,
     isHydrated,
     lastSpawnRefreshAt,

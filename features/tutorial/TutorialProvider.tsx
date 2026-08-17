@@ -1,21 +1,26 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert } from 'react-native';
-import * as Location from 'expo-location';
-
+import { Alert, appToast } from '../../lib/ui/appAlert';
 import { useTutorialProgress } from '../../lib/tutorial/useTutorialProgress';
 import { useOnboardingGate } from '../../lib/onboarding/OnboardingGateContext';
+import { useFeatureGate } from '../../lib/tutorial/FeatureGateContext';
 import type { LocaleStrings } from '../../lib/i18n/locale-strings';
 import type { SpawnedCreature, TutorialStepId } from '../../lib/shared/types';
+import type { UserLocationSource } from '../location/useLocationState';
 
 import {
   buildTutorialCreatureSpawn,
   computeTutorialCreatureCoordinate,
+  computeTutorialFeedCoordinate,
   computeTutorialTrashCoordinate,
   resolveTutorialAnchor,
   TUTORIAL_CREATURE_SPAWN_ID,
   type MapCoordinate,
 } from './tutorialSpawns';
 import { getInitialTutorialStep, getNextTutorialStep, getTutorialStepConfig } from './tutorial.steps';
+import {
+  FREEDOM_FEATURE_UNLOCKS,
+  getFeatureUnlocksForTutorialStep,
+} from './tutorial.progression';
 import type { TutorialHighlightZone } from './tutorial.types';
 
 type TutorialProviderProps = {
@@ -24,12 +29,15 @@ type TutorialProviderProps = {
   initialCompleted: boolean;
   initialStep: TutorialStepId | null;
   location: MapCoordinate | null;
+  locationSource: UserLocationSource;
   isLocationFallback: boolean;
+  onRequestLocationPermission: () => void;
   t: LocaleStrings | null;
-  onGrantCleanupReward: (grant: { dobri: number; xp: number }) => void;
+  onGrantTutorialReward: (grant: { dobri: number; xp: number }) => Promise<void>;
   onTutorialCreatureSpawn: (spawn: SpawnedCreature) => void;
   feedCount: number;
-  onResetTutorialState?: () => void;
+  onTutorialDevReset?: () => void;
+  onTutorialCompleted?: () => void;
 };
 
 type TutorialContextValue = {
@@ -40,6 +48,8 @@ type TutorialContextValue = {
   showTutorialTrash: boolean;
   showTutorialCleanupSheet: boolean;
   tutorialTrashCoordinate: MapCoordinate | null;
+  showTutorialFeed: boolean;
+  tutorialFeedCoordinate: MapCoordinate | null;
   tutorialCreatureSpawnId: string;
   advanceWithButton: () => void;
   skipWithConfirm: () => void;
@@ -53,6 +63,9 @@ type TutorialContextValue = {
   shouldAllowCreaturePress: (spawnId: string) => boolean;
   shouldBlockNonTutorialMapInteractions: boolean;
   allowFeedSpotsOnly: boolean;
+  locationRequesting: boolean;
+  locationDenied: boolean;
+  tutorialRewardSubmitting: boolean;
   resetTutorialForDev: () => void;
 };
 
@@ -64,13 +77,18 @@ export function TutorialProvider({
   initialCompleted,
   initialStep,
   location,
+  locationSource,
   isLocationFallback,
+  onRequestLocationPermission,
   t,
-  onGrantCleanupReward,
+  onGrantTutorialReward,
   onTutorialCreatureSpawn,
   feedCount,
+  onTutorialDevReset,
+  onTutorialCompleted,
 }: TutorialProviderProps) {
   const { onboarded, setTutorialCompleted } = useOnboardingGate();
+  const { unlockFeatures } = useFeatureGate();
   const hasLocation = location != null;
 
   const { isActive, tutorialStep, setStep, completeTutorial, skipTutorial, resetTutorial } =
@@ -83,22 +101,32 @@ export function TutorialProvider({
   });
 
   const finishTutorial = useCallback(() => {
+    unlockFeatures(FREEDOM_FEATURE_UNLOCKS);
     completeTutorial();
     setTutorialCompleted(true);
-  }, [completeTutorial, setTutorialCompleted]);
+    onTutorialCompleted?.();
+  }, [completeTutorial, onTutorialCompleted, setTutorialCompleted, unlockFeatures]);
 
   const finishSkip = useCallback(() => {
+    unlockFeatures(FREEDOM_FEATURE_UNLOCKS);
     skipTutorial();
     setTutorialCompleted(true);
-  }, [setTutorialCompleted, skipTutorial]);
+    onTutorialCompleted?.();
+  }, [onTutorialCompleted, setTutorialCompleted, skipTutorial, unlockFeatures]);
 
   const [tutorialAnchor, setTutorialAnchor] = useState<MapCoordinate | null>(null);
-  const [showTutorialCleanupSheet, setShowTutorialCleanupSheet] = useState(false);
+  const [tutorialFeedCoordinate, setTutorialFeedCoordinate] = useState<MapCoordinate | null>(null);
+  const [locationRequesting, setLocationRequesting] = useState(false);
+  const [locationDenied, setLocationDenied] = useState(false);
+  const [tutorialRewardSubmitting, setTutorialRewardSubmitting] = useState(false);
   const creatureSpawnedRef = useRef(false);
+  const tutorialFeedSpawnedRef = useRef(false);
   const anchorLockedRef = useRef(false);
+  const trainingRewardGrantedRef = useRef(false);
 
   const lockTutorialAnchor = useCallback(() => {
     const anchor = resolveTutorialAnchor(location, isLocationFallback);
+    if (!anchor) return null;
     anchorLockedRef.current = true;
     setTutorialAnchor(anchor);
     return anchor;
@@ -107,7 +135,7 @@ export function TutorialProvider({
   useEffect(() => {
     if (!isActive) return;
     if (anchorLockedRef.current) return;
-    if (tutorialStep === 'enable_location') return;
+    if (tutorialStep === 'eva_wakeup' || tutorialStep === 'enable_location') return;
     if (location) {
       lockTutorialAnchor();
     }
@@ -115,20 +143,43 @@ export function TutorialProvider({
 
   useEffect(() => {
     if (!isActive || anchorLockedRef.current) return;
-    if (tutorialStep === 'see_trash' || tutorialStep === 'cleanup_sheet' || tutorialStep === 'meet_creature') {
+    if (
+      tutorialStep === 'locate_self' ||
+      tutorialStep === 'training_marker' ||
+      tutorialStep === 'training_cleanup' ||
+      tutorialStep === 'meet_creature'
+    ) {
       lockTutorialAnchor();
     }
   }, [isActive, lockTutorialAnchor, tutorialStep]);
 
   useEffect(() => {
-    if (!isActive || tutorialStep !== 'enable_location' || !hasLocation) return;
-    setStep('intro');
-  }, [hasLocation, isActive, setStep, tutorialStep]);
+    if (!isActive || tutorialStep !== 'enable_location') return;
+    if (hasLocation) {
+      setLocationRequesting(false);
+      setLocationDenied(false);
+      setStep('locate_self');
+      return;
+    }
+    if (
+      locationRequesting &&
+      (locationSource === 'denied' || locationSource === 'unavailable')
+    ) {
+      setLocationRequesting(false);
+      setLocationDenied(true);
+    }
+  }, [hasLocation, isActive, locationRequesting, locationSource, setStep, tutorialStep]);
+
+  useEffect(() => {
+    if (!isActive) return;
+    unlockFeatures(getFeatureUnlocksForTutorialStep(tutorialStep));
+  }, [isActive, tutorialStep, unlockFeatures]);
 
   const tutorialTrashCoordinate = useMemo(() => {
     if (!isActive) return null;
-    if (tutorialStep !== 'see_trash' && tutorialStep !== 'cleanup_sheet') return null;
-    const anchor = location ?? tutorialAnchor ?? resolveTutorialAnchor(null, isLocationFallback);
+    if (tutorialStep !== 'training_marker' && tutorialStep !== 'training_cleanup') return null;
+    const anchor = tutorialAnchor ?? location ?? resolveTutorialAnchor(null, isLocationFallback);
+    if (!anchor) return null;
     return computeTutorialTrashCoordinate(anchor);
   }, [isActive, isLocationFallback, location, tutorialAnchor, tutorialStep]);
 
@@ -145,7 +196,8 @@ export function TutorialProvider({
 
   const spawnTutorialCreature = useCallback(() => {
     if (creatureSpawnedRef.current) return;
-    const anchor = location ?? tutorialAnchor ?? resolveTutorialAnchor(null, isLocationFallback);
+    const anchor = tutorialAnchor ?? location ?? resolveTutorialAnchor(null, isLocationFallback);
+    if (!anchor) return;
     creatureSpawnedRef.current = true;
     const coord = computeTutorialCreatureCoordinate(anchor);
     onTutorialCreatureSpawn(buildTutorialCreatureSpawn(coord));
@@ -158,16 +210,27 @@ export function TutorialProvider({
 
   const advanceWithButton = useCallback(() => {
     if (!tutorialStep) return;
-    if (tutorialStep === 'intro') {
-      lockTutorialAnchor();
+    if (tutorialStep === 'eva_wakeup') {
+      if (hasLocation) {
+        lockTutorialAnchor();
+        setStep('locate_self');
+      } else {
+        setStep('enable_location');
+      }
+      return;
     }
-    if (tutorialStep === 'done') {
+    if (tutorialStep === 'locate_self') {
+      lockTutorialAnchor();
+      setStep('training_marker');
+      return;
+    }
+    if (tutorialStep === 'freedom') {
       finishTutorial();
       return;
     }
     const next = getNextTutorialStep(tutorialStep);
     advanceTo(next);
-  }, [advanceTo, finishTutorial, lockTutorialAnchor, tutorialStep]);
+  }, [advanceTo, finishTutorial, hasLocation, lockTutorialAnchor, setStep, tutorialStep]);
 
   const skipWithConfirm = useCallback(() => {
     if (!t) {
@@ -181,41 +244,80 @@ export function TutorialProvider({
   }, [finishSkip, t]);
 
   const onTrashMarkerPress = useCallback(() => {
-    if (tutorialStep !== 'see_trash') return;
-    setShowTutorialCleanupSheet(true);
-    setStep('cleanup_sheet');
+    if (tutorialStep !== 'training_marker') return;
+    setStep('training_cleanup');
   }, [setStep, tutorialStep]);
 
-  const confirmTutorialCleanup = useCallback(() => {
-    onGrantCleanupReward({ dobri: 10, xp: 5 });
-    setShowTutorialCleanupSheet(false);
-    setStep('reward_dobri');
-  }, [onGrantCleanupReward, setStep]);
+  const confirmTutorialCleanup = useCallback(async () => {
+    if (tutorialStep !== 'training_cleanup' || trainingRewardGrantedRef.current) return;
+    trainingRewardGrantedRef.current = true;
+    setTutorialRewardSubmitting(true);
+    try {
+      await onGrantTutorialReward({ dobri: 10, xp: 5 });
+      setStep('reward_dobri');
+    } catch (error) {
+      trainingRewardGrantedRef.current = false;
+      console.warn('Tutorial reward error', error);
+    } finally {
+      setTutorialRewardSubmitting(false);
+    }
+  }, [onGrantTutorialReward, setStep, tutorialStep]);
 
   const dismissTutorialCleanupSheet = useCallback(() => {
-    setShowTutorialCleanupSheet(false);
-    if (tutorialStep === 'cleanup_sheet') {
-      setStep('see_trash');
+    if (tutorialStep === 'training_cleanup') {
+      setStep('training_marker');
     }
   }, [setStep, tutorialStep]);
 
   const onCreatureMarkerPress = useCallback(
     (spawnId: string) => {
-      if (tutorialStep !== 'meet_creature' || spawnId !== TUTORIAL_CREATURE_SPAWN_ID) return;
-      setStep('care_action');
+      if (spawnId !== TUTORIAL_CREATURE_SPAWN_ID) return;
+      if (tutorialStep === 'meet_creature' || tutorialStep === 'care_action') {
+        if (tutorialStep === 'meet_creature') {
+          setStep('care_action');
+        }
+      }
     },
     [setStep, tutorialStep]
   );
 
   const onCareComplete = useCallback(() => {
-    if (tutorialStep !== 'care_action') return;
-    setStep('done');
+    if (tutorialStep !== 'care_action' && tutorialStep !== 'meet_creature') return;
+    setStep('freedom');
   }, [setStep, tutorialStep]);
 
   const notifyNeedFeedForCare = useCallback(() => {
-    if (tutorialStep !== 'care_action') return;
+    if (tutorialStep !== 'care_action' && tutorialStep !== 'meet_creature') return;
+    if (t) {
+      appToast(t.alertNoFeed, { tone: 'warning' });
+    }
+
+    const anchor = tutorialAnchor ?? location ?? resolveTutorialAnchor(null, isLocationFallback);
+    if (!anchor) return;
+    if (!tutorialFeedSpawnedRef.current) {
+      tutorialFeedSpawnedRef.current = true;
+      setTutorialFeedCoordinate(computeTutorialFeedCoordinate(anchor));
+    }
+
     setStep('find_feed');
-  }, [setStep, tutorialStep]);
+  }, [isLocationFallback, location, setStep, t, tutorialAnchor, tutorialStep]);
+
+  useEffect(() => {
+    if (!isActive || tutorialStep !== 'find_feed') return;
+    if (tutorialFeedSpawnedRef.current && tutorialFeedCoordinate) return;
+
+    const anchor = tutorialAnchor ?? location ?? resolveTutorialAnchor(null, isLocationFallback);
+    if (!anchor) return;
+    tutorialFeedSpawnedRef.current = true;
+    setTutorialFeedCoordinate(computeTutorialFeedCoordinate(anchor));
+  }, [
+    isActive,
+    isLocationFallback,
+    location,
+    tutorialAnchor,
+    tutorialFeedCoordinate,
+    tutorialStep,
+  ]);
 
   useEffect(() => {
     if (!isActive || tutorialStep !== 'find_feed') return;
@@ -225,33 +327,45 @@ export function TutorialProvider({
   }, [feedCount, isActive, setStep, tutorialStep]);
 
   const requestLocationAndContinue = useCallback(async () => {
-    try {
-      await Location.requestForegroundPermissionsAsync();
-    } catch (e) {
-      console.warn('Tutorial location request error', e);
-    }
-    if (!tutorialAnchor) {
-      setTutorialAnchor(resolveTutorialAnchor(location, true));
-    }
-    setStep('intro');
-  }, [location, setStep, tutorialAnchor]);
+    if (locationRequesting) return;
+    setLocationRequesting(true);
+    setLocationDenied(false);
+    onRequestLocationPermission();
+  }, [locationRequesting, onRequestLocationPermission]);
 
   const resetTutorialForDev = useCallback(() => {
     anchorLockedRef.current = false;
     setTutorialAnchor(null);
     creatureSpawnedRef.current = false;
-    setShowTutorialCleanupSheet(false);
+    tutorialFeedSpawnedRef.current = false;
+    trainingRewardGrantedRef.current = false;
+    setTutorialFeedCoordinate(null);
+    setLocationDenied(false);
+    setLocationRequesting(false);
+    setTutorialRewardSubmitting(false);
     setTutorialCompleted(false);
+    onTutorialDevReset?.();
     const nextStep = getInitialTutorialStep(hasLocation);
     resetTutorial(nextStep);
-  }, [hasLocation, resetTutorial, setTutorialCompleted]);
+  }, [hasLocation, onTutorialDevReset, resetTutorial, setTutorialCompleted]);
 
   const shouldAllowCreaturePress = useCallback(
     (spawnId: string) => {
       if (!isActive || !tutorialStep) return true;
-      if (tutorialStep === 'meet_creature') return spawnId === TUTORIAL_CREATURE_SPAWN_ID;
+      if (spawnId === TUTORIAL_CREATURE_SPAWN_ID) {
+        return tutorialStep === 'meet_creature' || tutorialStep === 'care_action';
+      }
       if (tutorialStep === 'care_action' || tutorialStep === 'find_feed') return false;
-      if (['intro', 'enable_location', 'see_trash', 'cleanup_sheet', 'reward_dobri'].includes(tutorialStep)) {
+      if (
+        [
+          'eva_wakeup',
+          'enable_location',
+          'locate_self',
+          'training_marker',
+          'training_cleanup',
+          'reward_dobri',
+        ].includes(tutorialStep)
+      ) {
         return false;
       }
       return true;
@@ -267,8 +381,12 @@ export function TutorialProvider({
       step: isActive ? tutorialStep : null,
       highlight: stepConfig?.highlight ?? 'none',
       showSkip: Boolean(stepConfig?.showSkip),
-      showTutorialTrash: isActive && tutorialStep === 'see_trash',
-      showTutorialCleanupSheet,
+      showTutorialTrash: isActive && tutorialStep === 'training_marker',
+      showTutorialFeed:
+        isActive && tutorialStep === 'find_feed' && feedCount <= 0 && tutorialFeedCoordinate != null,
+      tutorialFeedCoordinate:
+        isActive && tutorialStep === 'find_feed' && feedCount <= 0 ? tutorialFeedCoordinate : null,
+      showTutorialCleanupSheet: isActive && tutorialStep === 'training_cleanup',
       tutorialTrashCoordinate,
       tutorialCreatureSpawnId: TUTORIAL_CREATURE_SPAWN_ID,
       advanceWithButton,
@@ -284,10 +402,13 @@ export function TutorialProvider({
       shouldBlockNonTutorialMapInteractions:
         isActive &&
         tutorialStep != null &&
-        ['see_trash', 'cleanup_sheet', 'meet_creature', 'find_feed', 'care_action'].includes(
+        ['training_marker', 'training_cleanup', 'meet_creature', 'find_feed', 'care_action'].includes(
           tutorialStep
         ),
       allowFeedSpotsOnly: isActive && tutorialStep === 'find_feed',
+      locationRequesting,
+      locationDenied,
+      tutorialRewardSubmitting,
       resetTutorialForDev,
     }),
     [
@@ -301,13 +422,16 @@ export function TutorialProvider({
       onTrashMarkerPress,
       requestLocationAndContinue,
       resetTutorialForDev,
-      notifyNeedFeedForCare,
       shouldAllowCreaturePress,
-      showTutorialCleanupSheet,
+      locationDenied,
+      locationRequesting,
+      tutorialRewardSubmitting,
       skipWithConfirm,
       stepConfig,
+      tutorialFeedCoordinate,
       tutorialStep,
       tutorialTrashCoordinate,
+      feedCount,
     ]
   );
 
@@ -325,6 +449,8 @@ export function useTutorial(): TutorialContextValue {
       showTutorialTrash: false,
       showTutorialCleanupSheet: false,
       tutorialTrashCoordinate: null,
+      showTutorialFeed: false,
+      tutorialFeedCoordinate: null,
       tutorialCreatureSpawnId: TUTORIAL_CREATURE_SPAWN_ID,
       advanceWithButton: () => {},
       skipWithConfirm: () => {},
@@ -338,6 +464,9 @@ export function useTutorial(): TutorialContextValue {
       shouldAllowCreaturePress: () => true,
       shouldBlockNonTutorialMapInteractions: false,
       allowFeedSpotsOnly: false,
+      locationRequesting: false,
+      locationDenied: false,
+      tutorialRewardSubmitting: false,
       resetTutorialForDev: () => {},
     };
   }

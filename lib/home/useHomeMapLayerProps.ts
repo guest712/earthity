@@ -2,18 +2,14 @@ import { useCallback, useMemo, type Dispatch, type SetStateAction } from 'react'
 
 import type { HomeMapLayerProps } from '../../components/home/HomeMapLayer';
 import { registerCreatureSeen } from '../shared/game-engine';
+import type { CleanupFootprint } from '../../features/cleanupSpots/cleanupFootprint';
 import type { CleanupSpot, CleanupSpotKind, MapLatLng } from '../../features/cleanupSpots/cleanupSpot.types';
-import type { CareDiaryEntry, Creature, LanguageCode, Quest, SpawnedCreature } from '../shared/types';
+import type { CareDiaryEntry, Creature, SpawnedCreature } from '../shared/types';
 import type { LocaleStrings } from '../i18n/locale-strings';
-
-const EMPTY_FILTERED_QUESTS: Quest[] = [];
-const NOOP_QUEST_MARKER_PRESS = (_q: Quest) => {};
 
 type UseHomeMapLayerPropsArgs = {
   t: LocaleStrings;
-  lang: LanguageCode;
   location: HomeMapLayerProps['location'];
-  filteredQuests?: Quest[];
   activeSpawns: SpawnedCreature[];
   selectedSpawn: SpawnedCreature | null;
   resourceDistanceBypass: boolean;
@@ -31,7 +27,7 @@ type UseHomeMapLayerPropsArgs = {
   refillWaterInv: HomeMapLayerProps['refillWaterInv'];
   addFeedInv: HomeMapLayerProps['addFeedInv'];
   addTrashInv: HomeMapLayerProps['addTrashInv'];
-  onQuestMarkerPress?: HomeMapLayerProps['onQuestMarkerPress'];
+  consumeDigitalTraceEnergy: HomeMapLayerProps['consumeDigitalTraceEnergy'];
   setSelectedCreature: Dispatch<SetStateAction<Creature | null>>;
   setSelectedSpawn: Dispatch<SetStateAction<SpawnedCreature | null>>;
   setCareDiary: Dispatch<SetStateAction<CareDiaryEntry[]>>;
@@ -41,6 +37,7 @@ type UseHomeMapLayerPropsArgs = {
   cleanupPlacementMode: boolean;
   cleanupDraftCoordinate: MapLatLng | null;
   cleanupDraftKind: CleanupSpotKind;
+  cleanupFootprints?: CleanupFootprint[];
   tutorialMapHandlers?: {
     shouldAllowCreaturePress: (spawnId: string) => boolean;
     shouldBlockNonTutorialMapInteractions: boolean;
@@ -48,6 +45,9 @@ type UseHomeMapLayerPropsArgs = {
     showTutorialTrash: boolean;
     tutorialTrashCoordinate: { latitude: number; longitude: number } | null;
     onTutorialTrashPress: () => void;
+    showTutorialFeed?: boolean;
+    tutorialFeedCoordinate: { latitude: number; longitude: number } | null;
+    onTutorialFeedPress?: () => void;
     onCreatureMarkerPress: (spawnId: string) => void;
   } | null;
   storyQuestLayer?: HomeMapLayerProps['storyQuestLayer'];
@@ -55,9 +55,7 @@ type UseHomeMapLayerPropsArgs = {
 
 export function useHomeMapLayerProps({
   t,
-  lang,
   location,
-  filteredQuests = EMPTY_FILTERED_QUESTS,
   activeSpawns,
   selectedSpawn,
   resourceDistanceBypass,
@@ -75,7 +73,7 @@ export function useHomeMapLayerProps({
   refillWaterInv,
   addFeedInv,
   addTrashInv,
-  onQuestMarkerPress = NOOP_QUEST_MARKER_PRESS,
+  consumeDigitalTraceEnergy,
   setSelectedCreature,
   setSelectedSpawn,
   setCareDiary,
@@ -85,6 +83,7 @@ export function useHomeMapLayerProps({
   cleanupPlacementMode,
   cleanupDraftCoordinate,
   cleanupDraftKind,
+  cleanupFootprints = [],
   tutorialMapHandlers = null,
   storyQuestLayer = null,
 }: UseHomeMapLayerPropsArgs): HomeMapLayerProps {
@@ -117,9 +116,7 @@ export function useHomeMapLayerProps({
   return useMemo(
     () => ({
       t,
-      lang,
       location,
-      filteredQuests,
       activeSpawns,
       selectedSpawn,
       resourceDistanceBypass,
@@ -137,7 +134,7 @@ export function useHomeMapLayerProps({
       refillWaterInv,
       addFeedInv,
       addTrashInv,
-      onQuestMarkerPress,
+      consumeDigitalTraceEnergy,
       onCreatureSpawnPress,
       cleanupSpots,
       selectedCleanupSpotId,
@@ -145,14 +142,13 @@ export function useHomeMapLayerProps({
       cleanupPlacementMode,
       cleanupDraftCoordinate,
       cleanupDraftKind,
+      cleanupFootprints,
       tutorialMapHandlers,
       storyQuestLayer,
     }),
     [
       t,
-      lang,
       location,
-      filteredQuests,
       activeSpawns,
       selectedSpawn,
       resourceDistanceBypass,
@@ -170,7 +166,7 @@ export function useHomeMapLayerProps({
       refillWaterInv,
       addFeedInv,
       addTrashInv,
-      onQuestMarkerPress,
+      consumeDigitalTraceEnergy,
       onCreatureSpawnPress,
       cleanupSpots,
       selectedCleanupSpotId,
@@ -178,6 +174,7 @@ export function useHomeMapLayerProps({
       cleanupPlacementMode,
       cleanupDraftCoordinate,
       cleanupDraftKind,
+      cleanupFootprints,
       tutorialMapHandlers,
       storyQuestLayer,
     ]

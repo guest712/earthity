@@ -1,4 +1,14 @@
 import type { StoryQuestsSave } from './storyQuest.types';
+import type { CleanupFootprint } from '../../features/cleanupSpots/cleanupFootprint';
+import type { HomeRoomSave } from '../../features/homeRoom/homeRoom.types';
+import type { Resources } from '../../features/resources/resource.types';
+import type {
+  GardenCropId,
+  GardenHarvestSave,
+  GardenSeedsSave,
+  HomeGardenSave,
+} from '../../features/garden/garden.types';
+import type { EssentialOilsSave, HomePerfumeSave } from '../../features/perfume/perfume.types';
 
 export type LanguageCode = 'ru' | 'de' | 'uk' | 'ar' | 'en';
 
@@ -14,7 +24,8 @@ export type CreatureGroup =
   | 'insect'
   | 'reptile'
   | 'flora_flower'
-  | 'flora_seed';
+  | 'flora_seed'
+  | 'anomaly';
 
 export type ResourceRewardKind = 'dobri' | 'water' | 'feed';
 
@@ -25,29 +36,62 @@ export type ResourceReward = {
 
 export type TrashId = 'plastic' | 'glass' | 'paper' | 'bio';
 
-export type ConsumableBuffKind = 'galleys_tail' | 'flora_drone';
+/** Purchasable / craftable supplies stored in player resources. */
+export type ShopResourceId = 'glue';
+
+export type { GardenCropId, GardenSeedsSave, GardenHarvestSave, HomeGardenSave };
+export type { EssentialOilId, EssentialOilsSave, HomePerfumeSave } from '../../features/perfume/perfume.types';
+
+/** Materials produced at the workbench upcycling station. */
+export type UpcycleMaterialId = 'papier_mache';
+
+export type UpcycleMaterialsSave = Partial<Record<UpcycleMaterialId, number>>;
+
+export type ConsumableBuffKind = 'galleys_tail' | 'flora_drone' | 'vetiver_perfume';
 
 export type ActiveBuffsSave = Partial<Record<ConsumableBuffKind, number>>;
 
 export type CraftedItemId =
+  | 'workbench'
   | 'flowerpot'
+  | 'compost_bin'
   | 'paper_lantern'
-  | 'eco_seed'
-  | 'compost_brick'
-  | 'mosaic_tile'
+  | 'papier_vase'
+  | 'papier_mask'
   | 'galleys_tail'
-  | 'flora_drone';
+  | 'flora_drone'
+  | 'vetiver_perfume'
+  | 'perfume_table'
+  | 'bed'
+  | 'earth_planter'
+  | 'yard_gate'
+  | 'kitchen_cabinet'
+  | 'crate'
+  | 'tape_recorder'
+  | 'papier_mache';
+
+export type WorkbenchCraftJobSave = {
+  id: string;
+  recipeId: CraftedItemId;
+  completesAt: number;
+};
 
 export type QuestItemId = 'e_parts';
 
 export type InventoryItemId =
   | 'water'
   | 'feed'
+  | 'fertilizer'
+  | ShopResourceId
   | TrashId
+  | UpcycleMaterialId
   | 'watering_can'
   | DropId
   | QuestItemId
-  | CraftedItemId;
+  | CraftedItemId
+  | GardenCropId
+  | `garden_harvest_${GardenCropId}`
+  | 'essential_oil_rose';
 
 export type QuestUnlockCondition = {
   dropId: DropId;
@@ -93,6 +137,8 @@ export type Creature = {
   type: CreatureType;
   group: CreatureGroup;
   image: any;
+  /** Small square source used only by 2D map markers. */
+  markerImage?: any;
   /**
    * Optional 3D poly-model. When set, the creature is rendered in the AR
    * overlay (`MapARScene`) and the legacy 2D marker becomes a transparent
@@ -181,16 +227,7 @@ export type EarthitySave = {
   streak: number;
   lastOpenDate: string;
   testDeeds: number;
-  resources: {
-    water: number;
-    feed: number;
-    trash: {
-      plastic: number;
-      glass: number;
-      paper: number;
-      bio: number;
-    };
-  };
+  resources: Resources;
 
   avatar: string;
   name: string;
@@ -203,9 +240,13 @@ export type EarthitySave = {
   selectedTitleName: string | Record<string, string> | '';
 
   unlockedTitles: UnlockedTitle[];
+  /** Achievement ids whose one-time currency reward has already been granted. */
+  claimedAchievementRewards: string[];
   careDiary: CareDiaryEntry[];
   drops: Partial<Record<DropId, number>>;
   crafted: Partial<Record<CraftedItemId, number>>;
+  /** Workbench upcycle outputs (papier-mâché, etc.). */
+  upcycleMaterials: UpcycleMaterialsSave;
   /** Consumable buff kind -> epoch ms when the effect expires. */
   activeBuffs: ActiveBuffsSave;
   /** spotId -> epoch ms when the spot becomes interactable again */
@@ -217,9 +258,43 @@ export type EarthitySave = {
   /** FTUE interactive tutorial on Home map (after onboarding slides). */
   tutorialCompleted: boolean;
   tutorialStep: TutorialStepId | null;
+  /** Versioned first-time-user experience. Legacy completed saves migrate unlocked. */
+  tutorialVersion: number;
+  tutorialChapter: TutorialChapterId;
+  completedTutorialSteps: TutorialStepId[];
+  claimedTutorialRewards: string[];
+  /** Cleanup spot ids whose verified salvage bundle was granted locally. */
+  claimedCleanupRewards: string[];
+  /** Monotonic capability list used by navigation and contextual tutorials. */
+  unlockedFeatures: FeatureUnlockId[];
+  seenContextHints: string[];
+  firstRealActionState: FirstRealActionState;
+
+  /** Active-play stamina. Digital traces spend it; the home restores it offline. */
+  energy: EnergySave;
+  /** Post-FTUE bridge from digital cleanup to the first home and workbench. */
+  homeJourney: HomeJourneySave;
 
   /** Narrative quest progress (e.g. white fox android arc). */
   storyQuests: StoryQuestsSave;
+
+  /** Fading green circles after successful cleanup claims (WePlog-style trace). */
+  cleanupFootprints: CleanupFootprint[];
+
+  /** Mini-room on Dom tab: wall/floor styles and placed decor. */
+  homeRoom: HomeRoomSave;
+  /** Raised beds & potted crops on Dom → Сад. */
+  homeGarden: HomeGardenSave;
+  /** Purchased seed packs (carrot, radish). */
+  gardenSeeds: GardenSeedsSave;
+  /** Harvested vegetables from the garden. */
+  gardenHarvest: GardenHarvestSave;
+  /** Essential oils from the perfume table. */
+  essentialOils: EssentialOilsSave;
+  /** Timed extractions at the perfume table. */
+  homePerfume: HomePerfumeSave;
+  /** Timed crafts in progress at the workbench. */
+  workbenchCraftJobs: WorkbenchCraftJobSave[];
 };
 
 export type DailyQuestKind =
@@ -252,12 +327,61 @@ export type WeeklyQuestsSave = {
 };
 
 export type TutorialStepId =
+  | 'eva_wakeup'
   | 'enable_location'
-  | 'intro'
-  | 'see_trash'
-  | 'cleanup_sheet'
+  | 'locate_self'
+  | 'training_marker'
+  | 'training_cleanup'
   | 'reward_dobri'
   | 'meet_creature'
   | 'find_feed'
   | 'care_action'
-  | 'done';
+  | 'freedom';
+
+export type TutorialChapterId =
+  | 'awakening'
+  | 'first_trace'
+  | 'first_creature'
+  | 'freedom';
+
+export type FirstRealActionState = 'not_started' | 'offered' | 'completed';
+
+export type EnergySave = {
+  current: number;
+  max: number;
+  /** Last epoch used to calculate passive offline regeneration. */
+  updatedAt: number;
+  /** Becomes true after the player claims their first home. */
+  regenEnabled: boolean;
+};
+
+export type HomeOrigin = 'unselected' | 'abandoned' | 'custom' | 'legacy';
+
+export type HomeJourneySave = {
+  /** Ordinary map trash pickups after the main FTUE, capped for progression purposes. */
+  digitalTracesCollected: number;
+  homeOrigin: HomeOrigin;
+  homeUnlockedAt: number | null;
+  firstRestAt: number | null;
+};
+
+export type FeatureUnlockId =
+  | 'map'
+  | 'dobri'
+  | 'xp'
+  | 'resources'
+  | 'creatures'
+  | 'create_quest'
+  | 'daily'
+  | 'weekly'
+  | 'profile'
+  | 'diary'
+  | 'achievements'
+  | 'inventory'
+  | 'home'
+  | 'workbench'
+  | 'shop'
+  | 'composter'
+  | 'garden'
+  | 'perfume'
+  | 'energy';

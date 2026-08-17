@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { CRAFT_RECIPES } from '../../features/crafting/craft.constants';
 import {
+  CONSUMABLE_ITEM_IDS,
   formatBuffRemainingLabel,
   getActiveBuffKinds,
   getBuffRemainingMs,
@@ -11,10 +12,10 @@ import { useInventory } from '../../features/inventory/inventory.context';
 import type { ConsumableBuffKind } from '../../lib/shared/types';
 
 const BUFF_EMOJI: Record<ConsumableBuffKind, string> = Object.fromEntries(
-  CRAFT_RECIPES.filter((r) => r.id === 'galleys_tail' || r.id === 'flora_drone').map((r) => [
-    r.id,
-    r.emoji,
-  ])
+  CONSUMABLE_ITEM_IDS.map((id) => {
+    const recipe = CRAFT_RECIPES.find((r) => r.id === id);
+    return [id, recipe?.emoji ?? '?'];
+  })
 ) as Record<ConsumableBuffKind, string>;
 
 const TICK_MS = 1000;
@@ -58,8 +59,8 @@ export default function MapActiveBuffsOverlay() {
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    top: 6,
-    right: 8,
+    top: 132,
+    right: 62,
     zIndex: 7,
     alignItems: 'flex-end',
     gap: 6,

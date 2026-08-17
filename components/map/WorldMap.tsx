@@ -1,16 +1,21 @@
-import { Asset } from 'expo-asset';
-import * as ImageManipulator from 'expo-image-manipulator';
-import { Image, PixelRatio, Platform } from 'react-native';
+import { Dimensions, Platform } from 'react-native';
 import MapView, {
+  Circle,
   Marker,
   type MapPressEvent,
-  type MapStyleElement,
   type Region,
+  type UserLocationChangeEvent,
 } from 'react-native-maps';
-import { forwardRef, ReactNode, useEffect, useMemo, useState } from 'react';
+import { forwardRef, ReactNode, useEffect, useRef, useState } from 'react';
 import type { ImageRequireSource, ImageURISource, ViewStyle } from 'react-native';
 
-import { buildAvatarMarkerUri } from './buildAvatarMarker';
+import { MAP_LAYER_Z_INDEX } from '../../lib/map/mapMarker.constants';
+import { CALM_STANDARD_MAP_STYLE } from '../../lib/map/calmMapStyle';
+import type { MapStyleElement } from 'react-native-maps';
+import {
+  MAP_MAX_GAMEPLAY_ZOOM,
+  MAP_MIN_GAMEPLAY_ZOOM,
+} from '../../lib/map/mapCameraConstants';
 
 /**
  * Читаемость слоёв (спокойный базовый вид): 1) игрок / выбранное существо и круг дистанции —
@@ -18,47 +23,27 @@ import { buildAvatarMarkerUri } from './buildAvatarMarker';
  * приглушены через `customMapStyle` в режиме standard; 4) спутник без стилизации тайлов.
  */
 
-/** Google Maps JSON style: тише POI/транзит, мягкий фон — только для `mapType="standard"`. */
-export const CALM_STANDARD_MAP_STYLE: MapStyleElement[] = [
-  { featureType: 'poi', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
-  { featureType: 'poi', elementType: 'labels.text', stylers: [{ visibility: 'simplified' }] },
-  { featureType: 'poi.business', stylers: [{ visibility: 'off' }] },
-  { featureType: 'transit', stylers: [{ visibility: 'off' }] },
-  { featureType: 'road', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
-  { featureType: 'administrative.land_parcel', stylers: [{ visibility: 'off' }] },
-  { featureType: 'administrative.neighborhood', stylers: [{ visibility: 'off' }] },
-  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#9ebdd4' }, { lightness: 28 }] },
-  { featureType: 'landscape', elementType: 'geometry', stylers: [{ color: '#dfe8db' }, { lightness: 12 }] },
-  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#f2f2f0' }] },
-  { featureType: 'road', elementType: 'labels.text.fill', stylers: [{ color: '#6b6b68' }] },
-  { featureType: 'road', elementType: 'labels.text.stroke', stylers: [{ color: '#ffffff' }, { lightness: 40 }] },
-];
-
 export type WorldMapChromePadding = { top: number; right: number; bottom: number; left: number };
 
 /**
  * Map marker strategy:
  *
- * AVATAR — native `Marker.image` fed with a `data:image/png;base64,...` URI.
- *   We use Skia offscreen CPU rendering (`buildAvatarMarkerUri`) to composite:
- *     - avatar photo circle-clipped (cover fit)
- *     - gradient ring stroke
- *   into a single bitmap *before* it goes into the Marker. This is necessary
- *   because Skia Canvas components render to a separate GPU surface that Android's
- *   marker-bitmap capture cannot snapshot. Passing a pre-rendered PNG via
- *   `Marker.image` is the only reliable approach on Android.
+ * AVATAR — pre-rendered density-aware PNG through native `Marker.image`.
+ * PULSE — native map circles, not a custom marker view. This avoids Android's
+ * unreliable custom-view-to-bitmap capture path.
  */
 type Props = {
   /** Initial viewport only; do not pass changing coordinates here or the map will fight user pan/zoom. */
   initialRegion: any;
   mapTileStyle: 'standard' | 'satellite';
+  /** Optional solar-cycle restyle; falls back to the calm daylight palette. */
+  customMapStyle?: MapStyleElement[];
   userLocation?: { latitude: number; longitude: number } | null;
   userAvatarSource?: ImageRequireSource | ImageURISource;
   userAvatarId?: string;
   /**
    * When true: omit the custom 2D avatar `Marker`.
-   * If `userLocation` is set, native blue dot stays on as a fallback (so AR-only
-   * mode never leaves an empty map if the overlay fails).
+   * The native location dot stays enabled as a permanent rendering fallback.
    */
   hideUserMarker?: boolean;
   /** Override default style. Pass `{ flex: 1 }` when wrapping in a sized container. */
@@ -75,85 +60,79 @@ type Props = {
    * и согласования с HUD поверх `MapView`.
    */
   mapChromePadding?: WorldMapChromePadding;
+  /** A full-screen overlay hides the map: stop the marker animation loops. */
+  isObscured?: boolean;
   children?: ReactNode;
 };
 
-/** Avatar face diameter in dp */
-const AVATAR_DIAMETER_DP = 40;
-/** Gradient ring stroke width in dp */
-const AVATAR_RING_DP = 3;
-/** Pre-resize max side in px fed into Skia (reduce GPU memory for large assets) */
-const AVATAR_RESIZE_DP = AVATAR_DIAMETER_DP;
+const PLAYER_RIPPLE_DURATION_MS = 2800;
+const PLAYER_RIPPLE_FRAME_MS = 60;
+const PLAYER_AURA_RADIUS_DP = 27;
+const PLAYER_RIPPLE_MIN_RADIUS_DP = 25;
+const PLAYER_RIPPLE_MAX_RADIUS_DP = 112;
+const PLAYER_RIPPLE_COLORS = [
+  [94, 232, 255],
+  [126, 232, 150],
+  [192, 132, 252],
+] as const;
 
-// ─── helpers ────────────────────────────────────────────────────────────────
-
-function getSizeFromUri(uri: string): Promise<{ width: number; height: number }> {
-  return new Promise((resolve, reject) => {
-    Image.getSize(uri, (w, h) => resolve({ width: w, height: h }), reject);
-  });
+function rgba(color: readonly [number, number, number], alpha: number) {
+  return `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${alpha.toFixed(3)})`;
 }
 
-async function getIntrinsicPixelSize(
-  source: ImageRequireSource | ImageURISource
-): Promise<{ width: number; height: number }> {
-  if (typeof source === 'number') {
-    const r = Image.resolveAssetSource(source);
-    if (r.width > 0 && r.height > 0) return { width: r.width, height: r.height };
-    const asset = Asset.fromModule(source);
-    await asset.downloadAsync();
-    const u = asset.localUri ?? asset.uri;
-    if (!u) throw new Error('Asset has no uri');
-    return getSizeFromUri(u);
-  }
-  if (source && typeof source === 'object' && 'uri' in source && typeof source.uri === 'string') {
-    return getSizeFromUri(source.uri);
-  }
-  throw new Error('Unsupported image source');
-}
+function PlayerLocationPulse({
+  coordinate,
+  metersPerDp,
+  paused,
+}: {
+  coordinate: { latitude: number; longitude: number };
+  metersPerDp: number;
+  paused?: boolean;
+}) {
+  const startedAtRef = useRef(Date.now());
+  const [frameAt, setFrameAt] = useState(startedAtRef.current);
 
-function fitInsideBox(iw: number, ih: number, maxSide: number) {
-  if (iw <= 0 || ih <= 0) return { width: maxSide, height: maxSide };
-  const scale = Math.min(maxSide / iw, maxSide / ih, 1);
-  return {
-    width: Math.max(1, Math.round(iw * scale)),
-    height: Math.max(1, Math.round(ih * scale)),
-  };
-}
+  useEffect(() => {
+    if (paused) return;
+    const timer = setInterval(() => setFrameAt(Date.now()), PLAYER_RIPPLE_FRAME_MS);
+    return () => clearInterval(timer);
+  }, [paused]);
 
-/** Step 1: resize large assets to a manageable size before Skia compositing */
-async function resolveResizedUri(
-  source: ImageRequireSource | ImageURISource,
-  maxSidePx: number
-): Promise<string | null> {
-  try {
-    const { width: iw, height: ih } = await getIntrinsicPixelSize(source);
-    const { width: tw, height: th } = fitInsideBox(iw, ih, maxSidePx);
-    let inputUri: string;
-    if (typeof source === 'number') {
-      const asset = Asset.fromModule(source);
-      await asset.downloadAsync();
-      inputUri = asset.localUri ?? asset.uri ?? '';
-      if (!inputUri) return null;
-    } else if (source && typeof source === 'object' && 'uri' in source && typeof source.uri === 'string') {
-      inputUri = source.uri;
-    } else {
-      return null;
-    }
-    const { uri } = await ImageManipulator.manipulateAsync(
-      inputUri,
-      [{ resize: { width: tw, height: th } }],
-      { compress: 0.92, format: ImageManipulator.SaveFormat.PNG }
-    );
-    return uri;
-  } catch (e) {
-    console.warn('WorldMap: avatar resize failed', e);
-    try {
-      const r = Image.resolveAssetSource(source as ImageRequireSource);
-      return r?.uri ?? null;
-    } catch {
-      return null;
-    }
-  }
+  const elapsed = frameAt - startedAtRef.current;
+
+  return (
+    <>
+      <Circle
+        center={coordinate}
+        radius={PLAYER_AURA_RADIUS_DP * metersPerDp}
+        fillColor="rgba(71, 218, 184, 0.12)"
+        strokeColor="rgba(94, 232, 255, 0.34)"
+        strokeWidth={1}
+        zIndex={MAP_LAYER_Z_INDEX.playerPulse}
+      />
+      {PLAYER_RIPPLE_COLORS.map((color, index) => {
+        const phase =
+          ((elapsed / PLAYER_RIPPLE_DURATION_MS + index / PLAYER_RIPPLE_COLORS.length) % 1 + 1) %
+          1;
+        const radiusDp =
+          PLAYER_RIPPLE_MIN_RADIUS_DP +
+          (PLAYER_RIPPLE_MAX_RADIUS_DP - PLAYER_RIPPLE_MIN_RADIUS_DP) * phase;
+        const alpha = Math.max(0, 1 - phase) * (0.82 - index * 0.1);
+
+        return (
+          <Circle
+            key={index}
+            center={coordinate}
+            radius={radiusDp * metersPerDp}
+            fillColor="rgba(0, 0, 0, 0)"
+            strokeColor={rgba(color, alpha)}
+            strokeWidth={phase < 0.72 ? 2 : 1}
+            zIndex={MAP_LAYER_Z_INDEX.playerPulse}
+          />
+        );
+      })}
+    </>
+  );
 }
 
 // ─── component ──────────────────────────────────────────────────────────────
@@ -162,6 +141,7 @@ const WorldMap = forwardRef<MapView, Props>(function WorldMap(
   {
     initialRegion,
     mapTileStyle,
+    customMapStyle,
     userLocation,
     userAvatarSource,
     userAvatarId,
@@ -172,47 +152,60 @@ const WorldMap = forwardRef<MapView, Props>(function WorldMap(
     onMapReady,
     onPress,
     mapChromePadding,
+    isObscured,
     children,
   },
   ref
 ) {
-  const showCustomMarker = !hideUserMarker && userLocation != null;
-  /**
-   * Native dot normally when custom marker unused (no `userLocation`).
-   * If `hideUserMarker` hides the custom avatar but coords exist — still enable
-   * native dot so the map never shows "no user" when an AR overlay fails to draw.
-   */
-  const useNativeUser =
-    (!hideUserMarker && userLocation == null) ||
-    (hideUserMarker && userLocation != null);
-
-  const customMapStyle = mapTileStyle === 'standard' ? CALM_STANDARD_MAP_STYLE : undefined;
-
-  /** Final composite PNG data-URI for Marker.image (null while loading) */
-  const [markerImageUri, setMarkerImageUri] = useState<string | null>(null);
-
-  const maxResizePx = useMemo(
-    () => Math.max(28, Math.round(AVATAR_RESIZE_DP * PixelRatio.get())),
-    []
+  const [nativeUserLocation, setNativeUserLocation] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
+  const [viewportLatitudeDelta, setViewportLatitudeDelta] = useState<number>(
+    typeof initialRegion?.latitudeDelta === 'number' ? initialRegion.latitudeDelta : 0.01
+  );
+  const playerCoordinate = userLocation ?? nativeUserLocation;
+  const showCustomMarker =
+    !hideUserMarker && playerCoordinate != null && userAvatarSource != null;
+  const showNativeUserLocation = !showCustomMarker;
+  const metersPerDp = Math.max(
+    0.05,
+    (viewportLatitudeDelta * 111_320) / Math.max(1, Dimensions.get('window').height)
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    if (userAvatarSource == null) {
-      setMarkerImageUri(null);
-      return () => { cancelled = true; };
-    }
-    (async () => {
-      // Step 1: resize source to a manageable px size
-      const resizedUri = await resolveResizedUri(userAvatarSource, maxResizePx);
-      if (cancelled || resizedUri == null) return;
+  const resolvedMapStyle =
+    mapTileStyle === 'standard' ? customMapStyle ?? CALM_STANDARD_MAP_STYLE : undefined;
 
-      // Step 2: Skia offscreen composite (circle clip + gradient ring)
-      const composite = await buildAvatarMarkerUri(resizedUri, AVATAR_DIAMETER_DP, AVATAR_RING_DP);
-      if (!cancelled) setMarkerImageUri(composite);
-    })();
-    return () => { cancelled = true; };
-  }, [userAvatarSource, userAvatarId, maxResizePx]);
+  const handleNativeUserLocationChange = (event: UserLocationChangeEvent) => {
+    const coordinate = event.nativeEvent.coordinate;
+    if (
+      coordinate == null ||
+      !Number.isFinite(coordinate.latitude) ||
+      !Number.isFinite(coordinate.longitude)
+    ) {
+      return;
+    }
+    setNativeUserLocation((previous) => {
+      if (
+        previous != null &&
+        Math.abs(previous.latitude - coordinate.latitude) < 0.0000001 &&
+        Math.abs(previous.longitude - coordinate.longitude) < 0.0000001
+      ) {
+        return previous;
+      }
+      return {
+        latitude: coordinate.latitude,
+        longitude: coordinate.longitude,
+      };
+    });
+  };
+
+  const handleRegionChangeComplete = (region: Region) => {
+    if (Number.isFinite(region.latitudeDelta) && region.latitudeDelta > 0) {
+      setViewportLatitudeDelta(region.latitudeDelta);
+    }
+    onRegionChangeComplete?.(region);
+  };
 
   return (
     <MapView
@@ -222,31 +215,41 @@ const WorldMap = forwardRef<MapView, Props>(function WorldMap(
         Platform.OS === 'android' ? { zIndex: 0, elevation: 0 } : null,
       ]}
       initialRegion={initialRegion}
-      showsUserLocation={useNativeUser}
-      showsMyLocationButton={useNativeUser}
-      followsUserLocation={useNativeUser}
+      showsUserLocation={showNativeUserLocation}
+      showsMyLocationButton={false}
+      followsUserLocation={false}
       mapType={mapTileStyle}
+      minZoomLevel={MAP_MIN_GAMEPLAY_ZOOM}
+      maxZoomLevel={MAP_MAX_GAMEPLAY_ZOOM}
       onMapReady={onMapReady}
       onPress={onPress}
+      onUserLocationChange={handleNativeUserLocationChange}
       onRegionChange={onRegionChange}
-      onRegionChangeComplete={onRegionChangeComplete}
+      onRegionChangeComplete={handleRegionChangeComplete}
       showsCompass
-      customMapStyle={customMapStyle}
+      customMapStyle={resolvedMapStyle}
       mapPadding={mapChromePadding}
       {...(Platform.OS === 'android'
         ? { googleRenderer: 'LATEST', liteMode: false }
         : {})}
     >
-      {showCustomMarker && markerImageUri != null && (
-        <Marker
-          key={userAvatarId ?? markerImageUri}
-          coordinate={userLocation!}
-          anchor={{ x: 0.5, y: 0.5 }}
-          zIndex={1001}
-          tracksViewChanges={false}
-          image={{ uri: markerImageUri }}
+      {playerCoordinate != null ? (
+        <PlayerLocationPulse
+          coordinate={playerCoordinate}
+          metersPerDp={metersPerDp}
+          paused={isObscured}
         />
-      )}
+      ) : null}
+      {showCustomMarker ? (
+        <Marker
+          key={`player-${userAvatarId ?? 'default'}`}
+          coordinate={playerCoordinate}
+          anchor={{ x: 0.5, y: 0.5 }}
+          zIndex={MAP_LAYER_Z_INDEX.player}
+          tracksViewChanges={false}
+          image={userAvatarSource}
+        />
+      ) : null}
       {children}
     </MapView>
   );

@@ -1,6 +1,6 @@
 import type { CareDiaryEntry, SpawnedCreature } from '../../../lib/shared/types';
 import { getDistance } from '../../../lib/shared/game-utils';
-import type { BumblebeeStorySave } from '../storyQuest.types';
+import type { BumblebeeStorySave } from '../../../lib/shared/storyQuest.types';
 import {
   BUMBLEBEE_CREATURE_ID,
   BUMBLEBEE_HOST_FLOWER_IDS,
@@ -104,6 +104,7 @@ export function rollBumblebeeSpawn(params: {
   tutorialCompleted: boolean;
   now?: number;
   rng?: number;
+  spawnChance?: number;
 }): BumblebeeStorySave {
   const {
     save,
@@ -119,7 +120,7 @@ export function rollBumblebeeSpawn(params: {
   }
 
   const nextRollAt = { ...save, lastSpawnRollAt: now };
-  if (rng >= BUMBLEBEE_SPAWN_CHANCE) {
+  if (rng >= (params.spawnChance ?? BUMBLEBEE_SPAWN_CHANCE)) {
     return nextRollAt;
   }
 

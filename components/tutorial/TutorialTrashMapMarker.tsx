@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Circle, Marker } from 'react-native-maps';
 
+import { MAP_LAYER_Z_INDEX } from '../../lib/map/mapMarker.constants';
+
 type Props = {
   coordinate: { latitude: number; longitude: number };
   onPress: () => void;
@@ -26,11 +28,11 @@ export default function TutorialTrashMapMarker({ coordinate, onPress }: Props) {
         strokeWidth={2}
         strokeColor="rgba(159, 212, 168, 0.95)"
         fillColor="rgba(159, 212, 168, 0.28)"
-        zIndex={24}
+        zIndex={MAP_LAYER_Z_INDEX.tutorial - 1}
       />
       <Marker
         coordinate={coordinate}
-        zIndex={25}
+        zIndex={MAP_LAYER_Z_INDEX.tutorial}
         anchor={{ x: 0.5, y: 0.5 }}
         tracksViewChanges={tracksViewChanges}
         onPress={onPress}

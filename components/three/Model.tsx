@@ -723,9 +723,6 @@ function ModelFromUri({
   const gltf = useGLTF(uri, ...GLTF_WITHOUT_DRACO_MESHOPT);
 
   useEffect(() => {
-    if (!__DEV__) return;
-    const childrenLen = gltf.scene.children.length;
-    const animNames = gltf.animations.map((a) => a.name);
     const bbox = new Box3().setFromObject(gltf.scene);
     const sz = new Vector3();
     const center = new Vector3();
@@ -740,7 +737,10 @@ function ModelFromUri({
         sizeSq,
       });
     }
-    if (!debugPlayerGltf) return;
+
+    if (!__DEV__ || !debugPlayerGltf) return;
+    const childrenLen = gltf.scene.children.length;
+    const animNames = gltf.animations.map((a) => a.name);
     console.log('[AR debug player GLB] gltf.scene.children.length', childrenLen);
     console.log('[AR debug player GLB] gltf.animations', animNames);
     console.log('[AR debug player GLB] bbox size', {

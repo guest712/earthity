@@ -1,5 +1,12 @@
-/** Must match `pitch` in `useHomeMapCamera` 3D_Tilt `animateCamera` calls. */
-export const MAP_TILT_PITCH_DEG = 60;
+/**
+ * Camera sits low behind the player and looks toward the far limb.
+ * Must match `pitch` in `useHomeMapCamera` 3D_Tilt `animateCamera` calls.
+ * Native maps clamp this; we request near-horizon so the clamp lands as low as possible.
+ */
+export const MAP_TILT_PITCH_DEG = 88;
+
+/** Keeps the player in the lower third while the camera looks toward the horizon. */
+export const MAP_TILT_LOOK_AHEAD_M = 340;
 
 const MAP_TILT_PITCH_RAD = (MAP_TILT_PITCH_DEG * Math.PI) / 180;
 
@@ -21,14 +28,15 @@ export function mapFlatPoseRotationX(flatAdjX = 0, onTiltedMap: boolean): number
 }
 
 /**
- * Fraction of ground-slope lean. At pitch 60: slope −30° × ⅓ ≈ **−10°** (device tune).
+ * Fraction of ground-slope lean. Native maps clamp the requested 88° pitch;
+ * this remains a small correction on top of the actual map perspective.
  */
 export const MAP_TILT_UPRIGHT_LEAN_BLEND = 10 / 30;
 
 /** Extra degrees on top of blended lean. */
-export const MAP_TILT_UPRIGHT_LEAN_OFFSET_DEG = -10;
+export const MAP_TILT_UPRIGHT_LEAN_OFFSET_DEG = -4;
 
-/** Ground slope from nadir pitch: pitch 60 → −30°. */
+/** Ground slope from nadir pitch: pitch 84 → −6°. */
 function mapGroundSlopeLeanRad(): number {
   return MAP_TILT_PITCH_RAD - Math.PI / 2;
 }

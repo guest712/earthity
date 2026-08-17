@@ -54,16 +54,16 @@ export const WEEKLY_QUEST_TEMPLATES: WeeklyQuestTemplate[] = [
   },
   {
     kind: 'collect_trash',
-    target: 60,
+    target: 12,
     rewardDobri: 45,
     rewardXp: 45,
     emoji: '♻️',
     label: {
-      ru: 'Собрать 60 ед. мусора',
-      de: '60 Einh. Müll sammeln',
-      uk: 'Зібрати 60 од. сміття',
-      ar: 'اجمع 60 وحدة قمامة',
-      en: 'Collect 60 trash',
+      ru: 'Собрать 12 цифровых следов',
+      de: '12 digitale Spuren sammeln',
+      uk: 'Зібрати 12 цифрових слідів',
+      ar: 'اجمع 12 أثراً رقمياً',
+      en: 'Collect 12 digital traces',
     },
   },
   {

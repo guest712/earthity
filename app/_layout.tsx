@@ -3,14 +3,18 @@ import type { Href } from 'expo-router';
 import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useRef } from 'react';
-import { LogBox } from 'react-native';
+import { useCallback, useEffect, useRef } from 'react';
+import { LogBox, View } from 'react-native';
 import 'react-native-reanimated';
 
 import '@/lib/dev/suppressExglConsoleNoise';
+import EarthityLoadingLoop from '@/components/loading/EarthityLoadingLoop';
+import AppDialogHost from '@/components/ui/AppDialogHost';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AuthProvider, useAuth } from '@/lib/auth/AuthContext';
+import { useNotificationDeepLink } from '@/lib/useNotificationDeepLink';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
+import { DevToolsHostProvider } from '@/lib/dev/DevToolsHostContext';
 
 if (__DEV__) {
   LogBox.ignoreLogs([
@@ -40,11 +44,15 @@ export const unstable_settings = {
 };
 
 function RootStackNav() {
-  const { accessToken, isHydrating } = useAuth();
+  const { accessToken, isAppUnlocked, isHydrating } = useAuth();
   const segments = useSegments();
   const router = useRouter();
   const navState = useRootNavigationState();
   const lastRedirectRef = useRef<string | null>(null);
+  useNotificationDeepLink(isAppUnlocked && !isHydrating);
+  const handleRootLayout = useCallback(() => {
+    SplashScreen.hideAsync().catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (isHydrating || !navState?.key) return;
@@ -56,18 +64,19 @@ function RootStackNav() {
     if (__DEV__) {
       console.log('[auth] route guard', {
         hasToken: Boolean(accessToken),
+        devOffline: isAppUnlocked && !accessToken,
         root,
         sub,
         inAuth,
       });
     }
 
-    if (!accessToken && !inAuth && !inAuthCallback) {
+    if (!isAppUnlocked && !inAuth && !inAuthCallback) {
       if (lastRedirectRef.current !== 'login') {
         lastRedirectRef.current = 'login';
         router.replace('/login' as Href);
       }
-    } else if (accessToken && (inAuth || inAuthCallback)) {
+    } else if (isAppUnlocked && accessToken && (inAuth || inAuthCallback)) {
       if (lastRedirectRef.current !== 'app') {
         lastRedirectRef.current = 'app';
         router.replace('/' as Href);
@@ -75,20 +84,17 @@ function RootStackNav() {
     } else {
       lastRedirectRef.current = null;
     }
-  }, [accessToken, segments, isHydrating, navState?.key, router]);
-
-  useEffect(() => {
-    if (!isHydrating) {
-      SplashScreen.hideAsync().catch(() => {});
-    }
-  }, [isHydrating]);
+  }, [accessToken, isAppUnlocked, segments, isHydrating, navState?.key, router]);
 
   return (
-    <Stack initialRouteName="(auth)" screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="(auth)" />
-      <Stack.Screen name="(app)" />
-      <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
-    </Stack>
+    <View style={{ flex: 1, backgroundColor: '#071c1c' }} onLayout={handleRootLayout}>
+      <Stack initialRouteName="(auth)" screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="(app)" />
+        <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
+      </Stack>
+      {isHydrating ? <EarthityLoadingLoop fullScreen label="Пробуждаем мир…" /> : null}
+    </View>
   );
 }
 
@@ -98,9 +104,12 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <LanguageProvider>
-        <AuthProvider>
-          <RootStackNav />
-        </AuthProvider>
+        <DevToolsHostProvider>
+          <AuthProvider>
+            <RootStackNav />
+          </AuthProvider>
+          <AppDialogHost />
+        </DevToolsHostProvider>
       </LanguageProvider>
       <StatusBar style="auto" />
     </ThemeProvider>

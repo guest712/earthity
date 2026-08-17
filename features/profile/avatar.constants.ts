@@ -3,6 +3,7 @@ import type { ImageRequireSource } from 'react-native';
 export type AvatarOption = {
   id: string;
   image: ImageRequireSource;
+  markerImage: ImageRequireSource;
 };
 
 export const DEFAULT_AVATAR_ID = 'earthity';
@@ -28,13 +29,41 @@ export const AVATAR_LABELS: Record<string, string> = {
 };
 
 export const AVATARS: AvatarOption[] = [
-  { id: 'earthity', image: require('../../assets/images/avatars/earthity.png') },
-  { id: 'luna', image: require('../../assets/images/avatars/loone.png') },
-  { id: 'lumi', image: require('../../assets/images/avatars/lumi.png') },
-  { id: 'earthity1', image: require('../../assets/images/avatars/earthity1.png') },
-  { id: 'halley', image: require('../../assets/images/avatars/halley.png') },
-  { id: 'vea', image: require('../../assets/images/avatars/vea.png') },
-  { id: 'red_moon', image: require('../../assets/images/avatars/red_moon.png') },
+  {
+    id: 'earthity',
+    image: require('../../assets/images/avatars/earthity.png'),
+    markerImage: require('../../assets/images/avatars/map-markers/earthity.png'),
+  },
+  {
+    id: 'luna',
+    image: require('../../assets/images/avatars/loone.png'),
+    markerImage: require('../../assets/images/avatars/map-markers/loone.png'),
+  },
+  {
+    id: 'lumi',
+    image: require('../../assets/images/avatars/lumi.png'),
+    markerImage: require('../../assets/images/avatars/map-markers/lumi.png'),
+  },
+  {
+    id: 'earthity1',
+    image: require('../../assets/images/avatars/earthity1.png'),
+    markerImage: require('../../assets/images/avatars/map-markers/earthity1.png'),
+  },
+  {
+    id: 'halley',
+    image: require('../../assets/images/avatars/halley.png'),
+    markerImage: require('../../assets/images/avatars/map-markers/halley.png'),
+  },
+  {
+    id: 'vea',
+    image: require('../../assets/images/avatars/vea.png'),
+    markerImage: require('../../assets/images/avatars/map-markers/vea.png'),
+  },
+  {
+    id: 'red_moon',
+    image: require('../../assets/images/avatars/red_moon.png'),
+    markerImage: require('../../assets/images/avatars/map-markers/red_moon.png'),
+  },
 ];
 
 export function getAvatarById(id: string): AvatarOption | undefined {

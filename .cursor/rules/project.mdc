@@ -20,16 +20,37 @@ AR мобильное приложение (React Native / Expo): внимани
 ## Структура папок
 
 ```
-app/           # экраны (Expo Router, file-based routing)
-components/    # переиспользуемые компоненты
-  map/         # карта, маркеры, аватар
-features/      # фичи по доменам (квесты, инвентарь и т.д.)
-hooks/         # кастомные хуки
-lib/           # утилиты, константы
-inventory/     # логика инвентаря
-profile/       # профиль игрока
-assets/        # изображения, шрифты
+app/              # экраны (Expo Router)
+components/       # UI (home, map, dom, story, tutorial, …)
+features/         # доменная логика (inventory, quests, cleanupSpots, storyQuests, …)
+lib/              # инфра + оркестрация экранов
+  auth/           # AuthContext
+  storage/        # EarthitySave (storage.ts + save.repository.ts)
+  supabase/       # client, cloudSave, cleanup
+  home/           # useHomeScreen и хуки карты/Home
+  shared/         # types, game-engine, storyQuest.types
+  i18n/
+hooks/            # theme/color-scheme (Expo)
+assets/           # изображения, модели
+  models/         # GLB для AR / r3f (`require` + useGLTF)
+  models/creatures/  # существа / карта / AR
+  models/room/       # пропы мини-комнаты (верстак, мебель)
+  models/characters/ # гуманоиды / тестовые персонажи
+supabase/migrations/
 ```
+
+**Не в корне:** инвентарь и профиль — `features/inventory/`, `features/profile/`.  
+**Лог изменений:** `CHANGELOG.md`. Планы — `ROADMAP.md`, `EARTHTY-BACKLOG.md` (локально).
+
+## 3D / Blender MCP
+
+- Формат: `.glb` (уже в `metro.config.js` assetExts). Загрузка: `require('../../assets/models/...')` → `components/three/Model.tsx`.
+- Мини-комната / мебель: `assets/models/room/` (workbench.glb, kitchen_cabinet.glb, compost_bin.glb, …).
+- Гуманоиды: `assets/models/characters/` (`test_humanoid.glb` черновик, `eva_test.glb` более плотный тест).
+- Существа / AR: `assets/models/creatures/`, затем поле `model` в `features/creatures/creature.constants.ts`.
+- Mobile: low-poly (сотни–тысячи треугольников), 1 материал, текстура ≤1024, без камер/света/тяжёлого рига.
+- Cursor ↔ Blender: `.cursor/mcp.json` (шапка earthity) + аддон `tools/blender-mcp/addon.py`. В Settings → MCP включить тумблер `blender` в секции earthity. Blender открыт, сайдбар → BlenderMCP → Connect.
+- Экспорт: `tools/blender-mcp/export_mobile_glb.py` — по умолчанию в `assets/models/room/` (`export_mobile_glb("lantern.glb")`). Для существ: `export_mobile_glb("fox.glb", subdir="creatures")`.
 
 ## Платформы
 
@@ -37,4 +58,4 @@ assets/        # изображения, шрифты
 
 ## Статус
 
-Активная разработка (май 2026). **Спринт:** фаза 3 — стадии существ (native dev build). Пилот на preview APK **на паузе**. Dev: `.env` → Supabase dev; preview → prod. Prebuild локально через `expo run:android`.
+Активная разработка (июнь 2026). **Спринт:** фаза 3 — retention (tutorial, story, weekly). Пилот на preview APK **на паузе**. Dev: `.env` → Supabase dev; preview → prod. Prebuild: `expo run:android`.

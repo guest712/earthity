@@ -4,12 +4,12 @@ import {
   AVATAR_LABELS,
   getAvatarById,
 } from '../../features/profile/avatar.constants';
-import type { ShopListing } from '../../features/shop/shop.types';
+import type { ShopAvatarListing } from '../../features/shop/shop.types';
 import { formatTemplate } from '../../lib/i18n/formatTemplate';
 import { useTranslation } from '../../lib/i18n/useTranslation';
 
 type Props = {
-  listing: ShopListing;
+  listing: ShopAvatarListing;
   dobri: number;
   owned: boolean;
   equipped?: boolean;

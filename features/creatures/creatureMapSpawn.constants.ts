@@ -15,4 +15,4 @@ export const CREATURE_SPAWN_PRUNE_RADIUS_M = 340;
 export const CREATURE_SPAWN_REFRESH_DISTANCE_M = 140;
 
 /** Marker sprite size on the map (dp). */
-export const CREATURE_MAP_MARKER_SIZE_DP = 48;
+export { CREATURE_MAP_MARKER_SIZE_DP } from '../../lib/map/mapMarker.constants';

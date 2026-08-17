@@ -1,16 +1,13 @@
-import { loadSave, updateSave } from '../../lib/storage/storage';
+import { loadSave, reconcileAchievementAwards, updateSave } from '../../lib/storage/storage';
 import { useTranslation } from '../../lib/i18n/useTranslation';
-import { useCallback, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import { ACHIEVEMENTS, type AchievementDefinition, type AchievementProgressSnapshot } from '../../features/achievements/achievements.data';
 import {
   achievementCategoriesInOrder,
   achievementStatsFromSave,
   countUnlockedAchievements,
   isAchievementUnlocked,
-  mergeUnlockedTitles,
-  titleUnlocksEarnedFromProgress,
 } from '../../features/achievements/achievements.logic';
 
 const INITIAL_STATS: AchievementProgressSnapshot = {
@@ -27,6 +24,7 @@ export function ProfileAchievementsPanel() {
   const { t, lang } = useTranslation();
   const [stats, setStats] = useState<AchievementProgressSnapshot>(INITIAL_STATS);
   const [selectedTitle, setSelectedTitle] = useState('');
+  const [claimedRewardIds, setClaimedRewardIds] = useState<string[]>([]);
 
   const getCategoryTitle = (cat: string) => {
     switch (cat) {
@@ -63,41 +61,28 @@ export function ProfileAchievementsPanel() {
     });
   }
 
-  useFocusEffect(
-    useCallback(() => {
-      let cancelled = false;
+  useEffect(() => {
+    let cancelled = false;
 
-      const load = async () => {
-        try {
-          const save = await loadSave();
-          if (cancelled) return;
+    const load = async () => {
+      try {
+        const save = await reconcileAchievementAwards();
+        if (cancelled) return;
 
-          const progress = achievementStatsFromSave(save);
+        const progress = achievementStatsFromSave(save);
+        setStats(progress);
+        setSelectedTitle(save.selectedTitle || '');
+        setClaimedRewardIds(save.claimedAchievementRewards || []);
+      } catch (e) {
+        console.warn('Achievements load error', e);
+      }
+    };
 
-          setStats(progress);
-
-          const newTitles = titleUnlocksEarnedFromProgress(progress);
-          const existing = save.unlockedTitles || [];
-          const { merged, changed } = mergeUnlockedTitles(existing, newTitles);
-
-          if (changed) {
-            await updateSave({ unlockedTitles: merged });
-          }
-
-          if (!cancelled) {
-            setSelectedTitle(save.selectedTitle || '');
-          }
-        } catch (e) {
-          console.warn('Achievements load error', e);
-        }
-      };
-
-      load();
-      return () => {
-        cancelled = true;
-      };
-    }, [])
-  );
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const categories = achievementCategoriesInOrder();
   const unlockedCount = countUnlockedAchievements(stats);
@@ -137,7 +122,10 @@ export function ProfileAchievementsPanel() {
                   <Text style={styles.cardDesc}>{a.desc[lang] || a.desc.en}</Text>
                 </View>
                 <View style={styles.cardReward}>
-                  <Text style={styles.rewardNum}>+{a.reward}</Text>
+                  <Text style={styles.rewardNum}>
+                    +{a.reward}
+                    {done && claimedRewardIds.includes(a.id) ? ' ✓' : ''}
+                  </Text>
                   <Text style={styles.rewardLabel}>🪙</Text>
                   {a.givesTitle ? <Text style={styles.titleTag}>{t.achievementRank}</Text> : null}
                 </View>

@@ -34,15 +34,10 @@ export type CleanupSpot = {
   rewardTier: CleanupSpotRewardTier;
 };
 
-export type CreateCleanupSpotErrorCode =
-  | 'missing_supabase'
-  | 'not_authenticated'
-  | 'active_limit'
-  | 'photo_required'
-  | 'description_required'
-  | 'photo_upload_failed'
-  | 'schema_outdated'
-  | 'unknown';
+export type {
+  CleanupActionErrorCode,
+  CreateCleanupSpotErrorCode,
+} from './cleanupActionError';
 
 export type CleanupSpotMapBounds = {
   minLat: number;

@@ -2,7 +2,11 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 
 import type { EarthitySave, LanguageCode } from '../shared/types';
-import { pushCloudSaveToServer, isCloudPushAllowed } from '../supabase/cloudSave';
+import {
+  pushCloudSaveToServer,
+  isCloudPushAllowed,
+  onCloudSaveReconciled,
+} from '../supabase/cloudSave';
 import { getSave, patchSave } from '../storage/save.repository';
 
 const AUTOSAVE_DEBOUNCE_MS = 500;
@@ -31,6 +35,7 @@ export type HomeAutosavePatch = Pick<
   | 'resourceRespawnUntil'
   | 'creatureMapSpawns'
   | 'storyQuests'
+  | 'cleanupFootprints'
 >;
 
 export type UseHomeSaveSyncArgs = {
@@ -97,6 +102,18 @@ export function useHomeSaveSync({
       };
     }, [onFocusRevalidate])
   );
+
+  useEffect(() => {
+    return onCloudSaveReconciled(() => {
+      void getSave()
+        .then((save) => {
+          onBootstrapSave(save);
+        })
+        .catch((e) => {
+          if (__DEV__) console.warn('Home cloud reload error', e);
+        });
+    });
+  }, [onBootstrapSave]);
 
   useEffect(() => {
     if (!accessToken || !lang || !isHydrated || !autosavePayload) {

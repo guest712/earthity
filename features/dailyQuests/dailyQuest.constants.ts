@@ -54,7 +54,7 @@ export const DAILY_QUEST_TEMPLATES: DailyQuestTemplate[] = [
   },
   {
     kind: 'collect_trash',
-    target: 15,
+    target: 3,
     rewardDobri: 12,
     rewardXp: 12,
     emoji: '♻️',

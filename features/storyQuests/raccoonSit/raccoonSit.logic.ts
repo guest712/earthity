@@ -1,5 +1,5 @@
 import type { SpawnedCreature } from '../../../lib/shared/types';
-import type { RaccoonSitStorySave, WhiteFoxStorySave } from '../storyQuest.types';
+import type { RaccoonSitStorySave, WhiteFoxStorySave } from '../../../lib/shared/storyQuest.types';
 import {
   RACCOON_SIT_CREATURE_ID,
   RACCOON_SIT_MAX_SPAWN_RADIUS_M,
@@ -82,6 +82,7 @@ export function rollRaccoonSitSpawn(params: {
   whiteFoxSave?: WhiteFoxStorySave;
   now?: number;
   rng?: number;
+  spawnChance?: number;
 }): RaccoonSitStorySave {
   const {
     save,
@@ -98,7 +99,7 @@ export function rollRaccoonSitSpawn(params: {
   }
 
   const nextRollAt = { ...save, lastSpawnRollAt: now };
-  if (rng >= RACCOON_SIT_SPAWN_CHANCE) {
+  if (rng >= (params.spawnChance ?? RACCOON_SIT_SPAWN_CHANCE)) {
     return nextRollAt;
   }
 

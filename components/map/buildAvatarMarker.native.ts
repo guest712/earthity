@@ -5,50 +5,52 @@ import {
   Skia,
   TileMode,
 } from '@shopify/react-native-skia';
+import * as FileSystem from 'expo-file-system/legacy';
 import { PixelRatio } from 'react-native';
+
+import { USER_MAP_MARKER_SHELL_DP } from '../../lib/map/mapMarker.constants';
 
 const RING_COLORS = ['#5ee8ff', '#c084fc', '#e879f9'];
 const RING_POS = [0, 0.55, 1];
 
+function sanitizeCacheKey(key: string): string {
+  return key.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'avatar';
+}
+
 /**
- * Renders avatar + gradient ring to a CPU Skia offscreen surface and returns
- * a `data:image/png;base64,...` URI for use with `Marker.image`.
- *
- * Skia `Canvas` components are NOT captured by Android's marker bitmap snapshot
- * because they render to a separate GPU surface. Offscreen CPU rendering + encodeToBase64
- * is the only reliable way to pass Skia-drawn content to a native map Marker.
- *
- * @param avatarUri   file:// URI from expo-image-manipulator (pre-resized)
- * @param diameterDp  avatar face diameter in dp
- * @param ringDp      ring stroke width in dp
+ * Renders avatar + gradient ring to a CPU Skia offscreen surface and writes a PNG
+ * to the app cache (`file://`) for use in a fixed-size map marker `Image`.
  */
 export async function buildAvatarMarkerUri(
   avatarUri: string,
   diameterDp: number,
-  ringDp: number
+  ringDp: number,
+  cacheKey: string
 ): Promise<string | null> {
   try {
     const pr = PixelRatio.get();
     const faceR = Math.round((diameterDp / 2) * pr);
     const ringPx = Math.max(1, Math.round(ringDp * pr));
-    // Total canvas: face circle + ring half-stroke on each side
-    const totalPx = faceR * 2 + ringPx * 2;
+    /** Match MapView `Marker` style dp 1:1 so Android does not clip the bitmap. */
+    const totalPx = Math.round(USER_MAP_MARKER_SHELL_DP * pr);
     const cx = totalPx / 2;
     const cy = totalPx / 2;
+    const outPath = `${FileSystem.cacheDirectory}map_avatar_v3_${sanitizeCacheKey(cacheKey)}.png`;
+    const cached = await FileSystem.getInfoAsync(outPath);
+    if (cached.exists && (cached.size ?? 0) > 0) {
+      return outPath;
+    }
 
-    // 1. Load source image
     const data = await Skia.Data.fromURI(avatarUri);
     if (!data) return null;
     const srcImg = Skia.Image.MakeImageFromEncoded(data);
     if (!srcImg) return null;
 
-    // 2. CPU offscreen surface (transparent)
     const surface = Skia.Surface.Make(totalPx, totalPx);
     if (!surface) return null;
     const canvas = surface.getCanvas();
     canvas.clear(Skia.Color('transparent'));
 
-    // 3. Clip to circle and draw avatar (center-crop = cover)
     const clipPath = Skia.Path.Make();
     clipPath.addCircle(cx, cy, faceR);
     canvas.save();
@@ -68,7 +70,6 @@ export async function buildAvatarMarkerUri(
     canvas.drawImageRect(srcImg, src, dst, imgPaint);
     canvas.restore();
 
-    // 4. Gradient ring stroke (centered on the face border)
     const ringMidR = faceR + ringPx / 2;
     const ringPaint = Skia.Paint();
     ringPaint.setStyle(PaintStyle.Stroke);
@@ -85,10 +86,12 @@ export async function buildAvatarMarkerUri(
     ringPaint.setShader(shader);
     canvas.drawCircle(cx, cy, ringMidR, ringPaint);
 
-    // 5. Encode to base64 PNG
     const snapshot = surface.makeImageSnapshot();
     const base64 = snapshot.encodeToBase64(ImageFormat.PNG, 100);
-    return `data:image/png;base64,${base64}`;
+    await FileSystem.writeAsStringAsync(outPath, base64, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    return outPath;
   } catch (e) {
     console.warn('buildAvatarMarkerUri failed', e);
     return null;

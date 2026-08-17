@@ -19,11 +19,14 @@ export const BIO_SPOTS = [{ id: 'bio1' }, { id: 'bio2' }];
 
 export const MAX_WATER = 10;
 export const MAX_FEED = 20;
+export const MAX_GLUE = 99;
+export const MAX_FERTILIZER = 99;
 export const MAX_TRASH_PER_TYPE = 150;
 export const MAX_BIO = 100;
 export const FEED_PICKUP_AMOUNT = 2;
-export const TRASH_PICKUP_AMOUNT = 5;
-export const BIO_PICKUP_AMOUNT = 4;
+/** Digital map traces are a slow support source, not a substitute for real cleanup. */
+export const TRASH_PICKUP_AMOUNT = 1;
+export const BIO_PICKUP_AMOUNT = 1;
 export const RESOURCE_INTERACTION_DISTANCE = 150;
 export const ACTION_COOLDOWN_MS = 700;
-export const RESOURCE_SPOT_RESPAWN_MS = 60000;
+export const RESOURCE_SPOT_RESPAWN_MS = 10 * 60 * 1000;

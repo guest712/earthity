@@ -3,8 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetState
 import { CREATURES } from '../../features/creatures/creature.constants';
 import type { LocaleStrings } from '../i18n/locale-strings';
 import { formatTemplate } from '../i18n/formatTemplate';
-import type { WhiteFoxStorySave } from '../../features/storyQuests/storyQuest.types';
-import type { SpawnedCreature } from '../shared/types';
+import { resolveStorySpawnChance } from '../../features/crafting/consumables';
 import {
   beginWhiteFoxRepair,
   canDeliverWhiteFoxRepair,
@@ -17,7 +16,12 @@ import {
   shouldShowWhiteFoxHint,
   tryCollectWhiteFoxPart,
 } from '../../features/storyQuests/whiteFox/whiteFox.logic';
-import { WHITE_FOX_PARTS_REQUIRED } from '../../features/storyQuests/whiteFox/whiteFox.constants';
+import {
+  WHITE_FOX_PARTS_REQUIRED,
+  WHITE_FOX_SPAWN_CHANCE,
+} from '../../features/storyQuests/whiteFox/whiteFox.constants';
+import type { WhiteFoxStorySave } from '../../lib/shared/storyQuest.types';
+import type { ActiveBuffsSave, SpawnedCreature } from '../shared/types';
 
 type Location = { latitude: number; longitude: number };
 
@@ -30,6 +34,7 @@ type Args = {
   creatureCareDistanceBypass: boolean;
   /** Creature spawn refresh tick — used to attempt rare story spawn rolls. */
   lastSpawnRefreshAt: number;
+  activeBuffs: ActiveBuffsSave;
   t: LocaleStrings;
 };
 
@@ -65,6 +70,7 @@ export function useWhiteFoxStoryQuest({
   isHydrated,
   creatureCareDistanceBypass,
   lastSpawnRefreshAt,
+  activeBuffs,
   t,
 }: Args): WhiteFoxStoryViewModel {
   const [encounterOpen, setEncounterOpen] = useState(false);
@@ -85,9 +91,11 @@ export function useWhiteFoxStoryQuest({
         baseLatitude: location.latitude,
         baseLongitude: location.longitude,
         tutorialCompleted,
+        spawnChance: resolveStorySpawnChance(WHITE_FOX_SPAWN_CHANCE, activeBuffs),
       })
     );
   }, [
+    activeBuffs,
     isHydrated,
     lastSpawnRefreshAt,
     location,

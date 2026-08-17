@@ -9,6 +9,7 @@ import {
   updateSave,
 } from '../storage/storage';
 import { getSupabase, isSupabaseConfigured } from './client';
+import { getSupabaseSessionWithTimeout } from '../auth/supabaseSession';
 
 const LAST_SYNC_USER_ID_KEY = 'earthity_cloud_sync_user_id';
 
@@ -89,16 +90,10 @@ async function getAuthedUserId(): Promise<string | null> {
   if (!isSupabaseConfigured()) return null;
 
   const supabase = getSupabase();
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (session?.user?.id) return session.user.id;
+  const session = await getSupabaseSessionWithTimeout(supabase, 5000);
+  if (session?.user?.id) return session.user.id;
 
-    if (attempt < 3) await sleep(120 * (attempt + 1));
-  }
-
-  if (__DEV__) console.warn('[cloudSave] no session user after retries');
+  if (__DEV__) console.warn('[cloudSave] no session user');
   return null;
 }
 
@@ -192,6 +187,24 @@ export async function pushCloudSaveToServer(save: EarthitySave): Promise<void> {
     return;
   }
   await upsertCloudSaveRow(save);
+}
+
+let scheduledPushTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingPushSave: EarthitySave | null = null;
+
+/** Debounced push after any local `updateSave` (craft, room, shop, map, …). */
+export function scheduleCloudPushFromLocalSave(save: EarthitySave): void {
+  if (!cloudReconcileDone) return;
+  pendingPushSave = save;
+  if (scheduledPushTimer) clearTimeout(scheduledPushTimer);
+  scheduledPushTimer = setTimeout(() => {
+    scheduledPushTimer = null;
+    const snapshot = pendingPushSave;
+    pendingPushSave = null;
+    if (snapshot) {
+      void pushCloudSaveToServer(snapshot);
+    }
+  }, 600);
 }
 
 function logPulledCloud(reason: string, merged: EarthitySave, extra?: Record<string, unknown>): void {

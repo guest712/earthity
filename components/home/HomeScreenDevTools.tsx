@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IS_EXPO_GO } from '../../lib/dev/map3dRuntime';
+import type { SolarPreviewMode } from '../../lib/world/solarCycle';
 import { homeScreenStyles as styles } from './homeScreen.styles';
 
 export type HomeScreenDevToolsProps = {
@@ -15,16 +17,21 @@ export type HomeScreenDevToolsProps = {
   autoCompass3DEnabled: boolean;
   onToggleAutoCompass3D: () => void;
   onOpenThreeTest: () => void;
-  onDevAddWater3: () => void;
-  onDevAddFeed10: () => void;
-  onDevAddAllTrash10: () => void;
+  mapEngine: 'google' | 'maplibre';
+  onToggleMapEngine: () => void;
+  solarPreviewMode?: SolarPreviewMode;
+  onCycleSolarPreview?: () => void;
+  onDevAddAllConsumables10: () => void;
   onDevAddDobri1000: () => void;
   onDevAddXp1000: () => void;
   onDevSpawnFox?: () => void;
   onDevSpawnWhiteFox?: () => void;
   onDevSpawnBumblebee?: () => void;
   onDevSpawnAnimon?: () => void;
+  onDevSpawnOiledCrow?: () => void;
+  onDevSpawnFirstAnomaly?: () => void;
   onResetSave: () => Promise<void>;
+  onResetHome: () => Promise<void>;
   onDevResetTutorial?: () => void;
   /** Player AR (3D-model on map). Drives both the WorldMap marker visibility and `MapARScene` player object. */
   playerArEnabled?: boolean;
@@ -32,6 +39,10 @@ export type HomeScreenDevToolsProps = {
 };
 
 export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
+  const insets = useSafeAreaInsets();
+  const [consumablesExpanded, setConsumablesExpanded] = useState(false);
+  const [spawnsExpanded, setSpawnsExpanded] = useState(false);
+
   if (!__DEV__) {
     return null;
   }
@@ -47,20 +58,34 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
     autoCompass3DEnabled,
     onToggleAutoCompass3D,
     onOpenThreeTest,
-    onDevAddWater3,
-    onDevAddFeed10,
-    onDevAddAllTrash10,
+    mapEngine,
+    onToggleMapEngine,
+    solarPreviewMode,
+    onCycleSolarPreview,
+    onDevAddAllConsumables10,
     onDevAddDobri1000,
     onDevAddXp1000,
-  onDevSpawnFox,
-  onDevSpawnWhiteFox,
-  onDevSpawnBumblebee,
-  onDevSpawnAnimon,
-  onResetSave,
-  onDevResetTutorial,
-  playerArEnabled,
+    onDevSpawnFox,
+    onDevSpawnWhiteFox,
+    onDevSpawnBumblebee,
+    onDevSpawnAnimon,
+    onDevSpawnOiledCrow,
+    onDevSpawnFirstAnomaly,
+    onResetSave,
+    onResetHome,
+    onDevResetTutorial,
+    playerArEnabled,
     onTogglePlayerAr,
   } = props;
+
+  const hasSpawnActions =
+    onDevSpawnFox != null ||
+    onDevSpawnWhiteFox != null ||
+    onDevSpawnBumblebee != null ||
+    onDevSpawnAnimon != null ||
+    onDevSpawnOiledCrow != null ||
+    onDevSpawnFirstAnomaly != null;
+  const devDockBottom = Math.max(78, insets.bottom + 74);
 
   return (
     <>
@@ -76,13 +101,13 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
           <Text style={styles.devGeoHintText}>DEV GEO: fallback location active</Text>
         </View>
       )}
-      <View style={styles.devDock}>
+      <View style={[styles.devDock, { bottom: devDockBottom }]}>
         <TouchableOpacity style={styles.devBtn} onPress={onToggleDevPanel}>
           <Text style={styles.devBtnText}>DEV</Text>
         </TouchableOpacity>
       </View>
       {showDevPanel && (
-        <View style={styles.devPanel}>
+        <View style={[styles.devPanel, { bottom: devDockBottom + 44 }]}>
           {onTogglePlayerAr != null && playerArEnabled != null ? (
             <TouchableOpacity
               style={[styles.devPanelBtn, playerArEnabled && styles.devPanelBtnActive]}
@@ -120,40 +145,103 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
           <TouchableOpacity style={styles.devPanelBtn} onPress={onOpenThreeTest}>
             <Text style={styles.devPanelBtnText}>open 3D test</Text>
           </TouchableOpacity>
-          {onDevSpawnFox ? (
-            <TouchableOpacity style={styles.devPanelBtn} onPress={onDevSpawnFox}>
-              <Text style={styles.devPanelBtnText}>spawn fox nearby</Text>
+          <TouchableOpacity
+            style={[styles.devPanelBtn, mapEngine === 'maplibre' && styles.devPanelBtnActive]}
+            onPress={onToggleMapEngine}
+          >
+            <Text style={styles.devPanelBtnText}>
+              map engine: {mapEngine === 'google' ? 'Google → MapLibre' : 'MapLibre → Google'}
+            </Text>
+          </TouchableOpacity>
+          {solarPreviewMode && onCycleSolarPreview ? (
+            <TouchableOpacity
+              style={[
+                styles.devPanelBtn,
+                solarPreviewMode !== 'real' && styles.devPanelBtnActive,
+              ]}
+              onPress={onCycleSolarPreview}
+            >
+              <Text style={styles.devPanelBtnText}>
+                visual time: {solarPreviewMode.toUpperCase()}
+              </Text>
             </TouchableOpacity>
           ) : null}
-          {onDevSpawnWhiteFox ? (
-            <TouchableOpacity style={styles.devPanelBtn} onPress={onDevSpawnWhiteFox}>
-              <Text style={styles.devPanelBtnText}>spawn white fox (story)</Text>
-            </TouchableOpacity>
+          {hasSpawnActions ? (
+            <View style={styles.devPanelGroup}>
+              <TouchableOpacity
+                style={styles.devPanelGroupHeader}
+                onPress={() => setSpawnsExpanded((open) => !open)}
+              >
+                <Text style={styles.devPanelGroupHeaderText}>Spawns</Text>
+                <Text style={styles.devPanelGroupChevron}>{spawnsExpanded ? '▾' : '▸'}</Text>
+              </TouchableOpacity>
+              {spawnsExpanded ? (
+                <View style={styles.devPanelSubList}>
+                  {onDevSpawnFox ? (
+                    <TouchableOpacity style={styles.devPanelSubBtn} onPress={onDevSpawnFox}>
+                      <Text style={styles.devPanelSubBtnText}>spawn fox nearby</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  {onDevSpawnWhiteFox ? (
+                    <TouchableOpacity style={styles.devPanelSubBtn} onPress={onDevSpawnWhiteFox}>
+                      <Text style={styles.devPanelSubBtnText}>spawn white fox (story)</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  {onDevSpawnBumblebee ? (
+                    <TouchableOpacity style={styles.devPanelSubBtn} onPress={onDevSpawnBumblebee}>
+                      <Text style={styles.devPanelSubBtnText}>spawn bumblebee (story)</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  {onDevSpawnAnimon ? (
+                    <TouchableOpacity style={styles.devPanelSubBtn} onPress={onDevSpawnAnimon}>
+                      <Text style={styles.devPanelSubBtnText}>spawn animon (story)</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  {onDevSpawnOiledCrow ? (
+                    <TouchableOpacity style={styles.devPanelSubBtn} onPress={onDevSpawnOiledCrow}>
+                      <Text style={styles.devPanelSubBtnText}>spawn oiled crow (story)</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  {onDevSpawnFirstAnomaly ? (
+                    <TouchableOpacity style={styles.devPanelSubBtn} onPress={onDevSpawnFirstAnomaly}>
+                      <Text style={styles.devPanelSubBtnText}>spawn trash elemental</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
           ) : null}
-          {onDevSpawnBumblebee ? (
-            <TouchableOpacity style={styles.devPanelBtn} onPress={onDevSpawnBumblebee}>
-              <Text style={styles.devPanelBtnText}>spawn bumblebee (story)</Text>
+
+          <View style={styles.devPanelGroup}>
+            <TouchableOpacity
+              style={styles.devPanelGroupHeader}
+              onPress={() => setConsumablesExpanded((open) => !open)}
+            >
+              <Text style={styles.devPanelGroupHeaderText}>consumables</Text>
+              <Text style={styles.devPanelGroupChevron}>{consumablesExpanded ? '▾' : '▸'}</Text>
             </TouchableOpacity>
-          ) : null}
-          {onDevSpawnAnimon ? (
-            <TouchableOpacity style={styles.devPanelBtn} onPress={onDevSpawnAnimon}>
-              <Text style={styles.devPanelBtnText}>spawn animon (story)</Text>
-            </TouchableOpacity>
-          ) : null}
-          <TouchableOpacity style={styles.devPanelBtn} onPress={onDevAddWater3}>
-            <Text style={styles.devPanelBtnText}>+3 water</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.devPanelBtn} onPress={onDevAddFeed10}>
-            <Text style={styles.devPanelBtnText}>+10 feed</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.devPanelBtn} onPress={onDevAddAllTrash10}>
-            <Text style={styles.devPanelBtnText}>+10 all trash</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.devPanelBtn} onPress={onDevAddDobri1000}>
-            <Text style={styles.devPanelBtnText}>+1000 dobri</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.devPanelBtn} onPress={onDevAddXp1000}>
-            <Text style={styles.devPanelBtnText}>+1000 xp</Text>
+            {consumablesExpanded ? (
+              <View style={styles.devPanelSubList}>
+                <TouchableOpacity style={styles.devPanelSubBtn} onPress={onDevAddAllConsumables10}>
+                  <Text style={styles.devPanelSubBtnText}>+10 all consumables</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.devPanelSubBtn} onPress={onDevAddDobri1000}>
+                  <Text style={styles.devPanelSubBtnText}>+1000 dobri</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.devPanelSubBtn} onPress={onDevAddXp1000}>
+                  <Text style={styles.devPanelSubBtnText}>+1000 xp</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+          </View>
+
+          <TouchableOpacity
+            style={styles.devPanelBtnDanger}
+            onPress={() => {
+              void onResetHome();
+            }}
+          >
+            <Text style={styles.devPanelBtnText}>reset home</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.devPanelBtnDanger}

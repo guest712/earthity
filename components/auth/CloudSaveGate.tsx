@@ -1,57 +1,41 @@
 import { useAuth } from '@/lib/auth/AuthContext';
 import { reconcileCloudSave } from '@/lib/supabase/cloudSave';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { withTimeout } from '@/lib/auth/supabaseSession';
+import React, { useEffect } from 'react';
+import { InteractionManager } from 'react-native';
 
 type Props = {
   children: React.ReactNode;
 };
 
 /**
- * Runs cloud ↔ local reconcile once per login before tabs hydrate inventory/home.
+ * Starts cloud ↔ local reconcile after the first UI interactions.
+ * Local AsyncStorage state renders immediately; contexts reload through
+ * onCloudSaveReconciled when a newer cloud snapshot is applied.
  */
 export default function CloudSaveGate({ children }: Props) {
   const { accessToken } = useAuth();
-  const [ready, setReady] = useState(!accessToken);
 
   useEffect(() => {
-    if (!accessToken) {
-      setReady(true);
-      return;
-    }
+    if (!accessToken) return;
 
     let cancelled = false;
-    setReady(false);
-
-    reconcileCloudSave()
-      .catch((e) => {
-        if (__DEV__) console.warn('[CloudSaveGate] reconcile failed', e);
-      })
-      .finally(() => {
-        if (!cancelled) setReady(true);
-      });
+    const task = InteractionManager.runAfterInteractions(() => {
+      if (cancelled) return;
+      void withTimeout(reconcileCloudSave(), 12_000, 'cloud_reconcile').catch(
+        (e) => {
+          if (__DEV__ && !cancelled) {
+            console.warn('[CloudSaveGate] background reconcile failed', e);
+          }
+        }
+      );
+    });
 
     return () => {
       cancelled = true;
+      task.cancel();
     };
   }, [accessToken]);
 
-  if (!ready) {
-    return (
-      <View style={styles.wrap}>
-        <ActivityIndicator size="large" color="#5aad6a" />
-      </View>
-    );
-  }
-
   return <>{children}</>;
 }
-
-const styles = StyleSheet.create({
-  wrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#0c120c',
-  },
-});

@@ -2,7 +2,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import 'react-native-url-polyfill/auto';
 
+export function isSupabaseExplicitlyDisabled(): boolean {
+  const value =
+    process.env.EXPO_PUBLIC_SUPABASE_DISABLED?.trim().toLowerCase() ?? '';
+  return value === '1' || value === 'true' || value === 'yes';
+}
+
 function readSupabaseEnv(): { url: string; anonKey: string } | null {
+  if (isSupabaseExplicitlyDisabled()) return null;
   const url = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, '') ?? '';
   const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? '';
   if (!url || !anonKey) return null;

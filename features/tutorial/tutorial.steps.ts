@@ -3,15 +3,16 @@ import type { TutorialStepId } from '../../lib/shared/types';
 import type { TutorialStepConfig } from './tutorial.types';
 
 export const TUTORIAL_STEPS: TutorialStepConfig[] = [
+  { id: 'eva_wakeup', highlight: 'none', advance: 'button', showSkip: false },
   { id: 'enable_location', highlight: 'map', advance: 'event', showSkip: false },
-  { id: 'intro', highlight: 'map', advance: 'button', showSkip: false },
-  { id: 'see_trash', highlight: 'tutorial_trash', advance: 'event', showSkip: true },
-  { id: 'cleanup_sheet', highlight: 'cleanup_confirm', advance: 'event', showSkip: true },
+  { id: 'locate_self', highlight: 'player_marker', advance: 'button', showSkip: false },
+  { id: 'training_marker', highlight: 'tutorial_trash', advance: 'event', showSkip: true },
+  { id: 'training_cleanup', highlight: 'cleanup_confirm', advance: 'event', showSkip: true },
   { id: 'reward_dobri', highlight: 'header_dobri', advance: 'button', showSkip: true },
   { id: 'meet_creature', highlight: 'creature_marker', advance: 'event', showSkip: true },
   { id: 'find_feed', highlight: 'map', advance: 'event', showSkip: true },
   { id: 'care_action', highlight: 'care_button', advance: 'event', showSkip: true },
-  { id: 'done', highlight: 'none', advance: 'button', showSkip: false },
+  { id: 'freedom', highlight: 'none', advance: 'button', showSkip: false },
 ];
 
 const STEP_ORDER = TUTORIAL_STEPS.map((s) => s.id);
@@ -27,5 +28,6 @@ export function getNextTutorialStep(step: TutorialStepId): TutorialStepId | null
 }
 
 export function getInitialTutorialStep(hasLocation: boolean): TutorialStepId {
-  return hasLocation ? 'intro' : 'enable_location';
+  void hasLocation;
+  return 'eva_wakeup';
 }

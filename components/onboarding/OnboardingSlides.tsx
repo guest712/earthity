@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useTranslation } from '../../lib/i18n/useTranslation';
 
-const SLIDE_EMOJI = ['🌍', '🪙', '🗺️', '⚠️', '☯'] as const;
+const SLIDE_EMOJI = ['⚠️', '☯'] as const;
 
 type Props = {
   onDone: () => void;
@@ -16,11 +16,8 @@ export default function OnboardingSlides({ onDone }: Props) {
 
   const slides = useMemo(
     () => [
-      { emoji: SLIDE_EMOJI[0], title: t.onboardingWelcomeTitle, text: t.onboardingWelcomeText },
-      { emoji: SLIDE_EMOJI[1], title: t.onboardingDobriTitle, text: t.onboardingDobriText },
-      { emoji: SLIDE_EMOJI[2], title: t.onboardingHowTitle, text: t.onboardingHowText },
-      { emoji: SLIDE_EMOJI[3], title: t.onboardingSafetyTitle, text: t.onboardingSafetyText },
-      { emoji: SLIDE_EMOJI[4], title: t.onboardingPrincipleTitle, text: t.onboardingPrincipleText },
+      { emoji: SLIDE_EMOJI[0], title: t.onboardingSafetyTitle, text: t.onboardingSafetyText },
+      { emoji: SLIDE_EMOJI[1], title: t.onboardingPrincipleTitle, text: t.onboardingPrincipleText },
     ],
     [t],
   );

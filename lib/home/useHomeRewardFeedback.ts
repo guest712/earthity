@@ -1,14 +1,17 @@
-import { Audio } from 'expo-av';
+import { useAudioPlayer } from 'expo-audio';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
 import { DROP_INFO } from '../shared/game-engine';
 import type { DropId } from '../shared/types';
 
+const rewardSoundSource = require('../../assets/sounds/reward.mp3');
+
 export function useHomeRewardFeedback() {
   const [dropToast, setDropToast] = useState<{ dropId: DropId; msg: string } | null>(null);
   const dropToastOpacity = useSharedValue(0);
   const dropToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rewardPlayer = useAudioPlayer(rewardSoundSource);
 
   const rewardScale = useSharedValue(1);
   const rewardOpacity = useSharedValue(1);
@@ -29,22 +32,14 @@ export function useHomeRewardFeedback() {
     };
   }, []);
 
-  const playRewardSound = useCallback(async () => {
-    try {
-      const { sound } = await Audio.Sound.createAsync(require('../../assets/sounds/reward.mp3'));
-      try {
-        await sound.playAsync();
-      } finally {
-        sound.setOnPlaybackStatusUpdate((status) => {
-          if ('didJustFinish' in status && status.didJustFinish) {
-            void sound.unloadAsync();
-          }
-        });
-      }
-    } catch {
-      /* audio / keep-awake timing on Android dev — ignore */
-    }
-  }, []);
+  const playRewardSound = useCallback(() => {
+    void rewardPlayer
+      .seekTo(0)
+      .then(() => rewardPlayer.play())
+      .catch(() => {
+        /* Audio focus can briefly disappear during Android dev reload. */
+      });
+  }, [rewardPlayer]);
 
   const animateReward = useCallback(() => {
     rewardOpacity.value = withTiming(1, { duration: 100 });
@@ -52,7 +47,7 @@ export function useHomeRewardFeedback() {
     setTimeout(() => {
       rewardOpacity.value = withTiming(1, { duration: 500 });
     }, 800);
-  }, []);
+  }, [rewardOpacity, rewardScale]);
 
   const triggerDropToast = useCallback((dropId: DropId, lang: string) => {
     const info = DROP_INFO[dropId];
@@ -65,7 +60,7 @@ export function useHomeRewardFeedback() {
       dropToastOpacity.value = withTiming(0, { duration: 400 });
       setTimeout(() => setDropToast(null), 450);
     }, 2500);
-  }, []);
+  }, [dropToastOpacity]);
 
   return {
     dropToast,

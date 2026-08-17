@@ -17,10 +17,10 @@ type Props = {
 /**
  * Source of the test model. Kept as a module-scope `require` so it's resolved
  * once and can be preloaded (see ThreeTestScreen). Должно совпадать с
- * PLAYER_MAP_MODEL в `app/(app)/(tabs)/index.tsx` — `three-test` нужен как
- * изолированная проверка того, что AR-волк на карте грузится из того же GLB.
+ * PLAYER_MAP_MODEL на главной карте — `three-test` нужен как изолированная
+ * проверка того, что AR-персонаж грузится из того же GLB.
  */
-const WOLF_MODEL = require('../../assets/models/test_wolf1.glb');
+const HUMANOID_MODEL = require('../../assets/models/characters/test_humanoid.glb');
 
 /**
  * Минимальная проверка: expo-gl + r3f рисуют меш без useGLTF/drei Bounds.
@@ -48,7 +48,7 @@ function SpinningProbeCube() {
  * Не путать с AR-картой: там ortho и `scale≈30` в **пикселях**, не те же единицы.
  * Большой множитель (42/100) при z=5 помещает камеру *внутрь* меша → пустой кадр.
  */
-const TEST_SCENE_WOLF_SCALE = 1;
+const TEST_SCENE_HUMANOID_SCALE = 1;
 
 function RotatingModel() {
   const groupRef = useRef<Group>(null);
@@ -59,15 +59,15 @@ function RotatingModel() {
     g.rotation.y += 0.9 * delta;
   });
 
-  const s = TEST_SCENE_WOLF_SCALE;
+  const s = TEST_SCENE_HUMANOID_SCALE;
   return (
     <group ref={groupRef} position={[0, -0.6, 0]}>
       <group scale={[s, s, s]}>
-        {/*
-          Без skinAnimation*: для GLB без треков нет смешателя/fade idle↔walk.
-          `useGLTF` должен висеть под <Suspense> **внутри** <Canvas> (см. ниже).
-        */}
-        <Model source={WOLF_MODEL} />
+        <Model
+          source={HUMANOID_MODEL}
+          skinAnimation="idle"
+          skinClipHints={{ idle: ['Idle'], walk: ['Walk'] }}
+        />
       </group>
     </group>
   );
@@ -139,5 +139,5 @@ export default function Scene3D({
 /** Kick off the GLTF download as early as possible to avoid a loading hitch. */
 Scene3D.preload = () => {
   if (SIMPLE_WEBGL_PROBE) return;
-  Model.preload(WOLF_MODEL);
+  Model.preload(HUMANOID_MODEL);
 };

@@ -4,12 +4,13 @@ import { useAuth } from '../auth/AuthContext';
 import { DEFAULT_AVATAR_ID } from '../../features/profile/avatar.constants';
 
 import type { CareDiaryEntry, CreatureMapSpawnsSave, EarthitySave, LanguageCode, TutorialStepId } from '../shared/types';
-import type { WhiteFoxStorySave, RaccoonSitStorySave, BumblebeeStorySave, AnimonStorySave } from '../shared/storyQuest.types';
-import { scheduleStreakReminder } from '../notifications';
+import type { CleanupFootprint } from '../../features/cleanupSpots/cleanupFootprint';
+import type { FirstAnomalyStorySave, WhiteFoxStorySave, RaccoonSitStorySave, BumblebeeStorySave, AnimonStorySave, OiledCrowStorySave } from '../shared/storyQuest.types';
 import { useHomeSaveSync } from './useHomeSaveSync';
 import type { HomeAutosavePatch } from './useHomeSaveSync';
 
 export type HomeScreenBootstrapSetters = {
+  setFirstAnomalyStory: Dispatch<SetStateAction<FirstAnomalyStorySave>>;
   setDobri: Dispatch<SetStateAction<number>>;
   setXp: Dispatch<SetStateAction<number>>;
   setDeeds: Dispatch<SetStateAction<number>>;
@@ -32,6 +33,8 @@ export type HomeScreenBootstrapSetters = {
   setRaccoonSitStory: Dispatch<SetStateAction<RaccoonSitStorySave>>;
   setBumblebeeStory: Dispatch<SetStateAction<BumblebeeStorySave>>;
   setAnimonStory: Dispatch<SetStateAction<AnimonStorySave>>;
+  setOiledCrowStory: Dispatch<SetStateAction<OiledCrowStorySave>>;
+  setCleanupFootprints: Dispatch<SetStateAction<CleanupFootprint[]>>;
 };
 
 export type HomeAutosaveSnapshot = Omit<HomeAutosavePatch, 'lang'>;
@@ -75,10 +78,13 @@ export function useHomeScreenPersist({
     setLastOpenDate,
     setTutorialSaveCompleted,
     setTutorialSaveStep,
+    setFirstAnomalyStory,
     setWhiteFoxStory,
     setRaccoonSitStory,
     setBumblebeeStory,
     setAnimonStory,
+    setOiledCrowStory,
+    setCleanupFootprints,
   } = bootstrap;
 
   const onBootstrapSave = useCallback(
@@ -99,10 +105,13 @@ export function useHomeScreenPersist({
       setAvatar(save.avatar || DEFAULT_AVATAR_ID);
       setTutorialSaveCompleted(save.tutorialCompleted);
       setTutorialSaveStep(save.tutorialStep);
+      setFirstAnomalyStory(save.storyQuests.firstAnomaly);
       setWhiteFoxStory(save.storyQuests.whiteFox);
       setRaccoonSitStory(save.storyQuests.raccoonSit);
       setBumblebeeStory(save.storyQuests.bumblebee);
       setAnimonStory(save.storyQuests.animon);
+      setOiledCrowStory(save.storyQuests.oiledCrow);
+      setCleanupFootprints(save.cleanupFootprints ?? []);
 
       hydrateResourceRespawnUntil(save.resourceRespawnUntil);
       hydrateCreatureMapSpawns(save.creatureMapSpawns);
@@ -121,15 +130,10 @@ export function useHomeScreenPersist({
       }
       setStreak(nextStreak);
       setLastOpenDate(today);
-
-      if (lang && nextStreak > 0) {
-        void scheduleStreakReminder(nextStreak, lang);
-      }
     },
     [
       hydrateCreatureMapSpawns,
       hydrateResourceRespawnUntil,
-      lang,
       setAvatar,
       setCareDiary,
       setCompleted,
@@ -146,10 +150,13 @@ export function useHomeScreenPersist({
       setTotalDobri,
       setTutorialSaveCompleted,
       setTutorialSaveStep,
+      setFirstAnomalyStory,
       setWhiteFoxStory,
       setRaccoonSitStory,
       setBumblebeeStory,
       setAnimonStory,
+      setCleanupFootprints,
+      setOiledCrowStory,
       setXp,
       setDobri,
     ]

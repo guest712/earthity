@@ -50,6 +50,10 @@ supabase/.env
 supabase/.env.local
 supabase/.temp/
 
+# Python
+__pycache__/
+*.py[cod]
+
 # typescript
 *.tsbuildinfo
 
@@ -68,9 +72,7 @@ frankintsugi*.ini
 # Локальные заметки и черновики (не для GitHub)
 .E_plans_tasks/
 .cursor/plans/
-EARTHTY-BACKLOG.md
-ROADMAP.md
-docs/
+.cursor/mcp.json
 first_attemp/
 
 #Ini

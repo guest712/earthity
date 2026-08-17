@@ -5,11 +5,14 @@ import {
   CLEANUP_SPOT_MAX_ACTIVE_PER_USER,
   CLEANUP_SPOT_TTL_MS,
 } from '../../features/cleanupSpots/cleanupSpot.constants';
+import {
+  classifyCleanupErrorLogged,
+  type CleanupActionErrorCode,
+} from '../../features/cleanupSpots/cleanupActionError';
 import type {
   CleanupSpot,
   CleanupSpotKind,
   CleanupSpotMapBounds,
-  CreateCleanupSpotErrorCode,
 } from '../../features/cleanupSpots/cleanupSpot.types';
 import { getSupabase, isSupabaseConfigured } from './client';
 
@@ -84,7 +87,7 @@ const SPOT_SELECT =
 
 export type ActiveCleanupCountResult =
   | { ok: true; count: number }
-  | { ok: false; error: string };
+  | { ok: false; errorCode: CleanupActionErrorCode };
 
 export async function countActiveCleanupSpotsForUser(
   userId: string
@@ -94,23 +97,26 @@ export async function countActiveCleanupSpotsForUser(
   }
 
   const now = nowIso();
-  const { data, error } = await getSupabase()
-    .from('cleanup_spots')
-    .select('id, status, expires_at, created_at')
-    .eq('user_id', userId)
-    .in('status', [...ACTIVE_STATUSES])
-    .or(`expires_at.is.null,expires_at.gt.${now}`);
+  try {
+    const { data, error } = await getSupabase()
+      .from('cleanup_spots')
+      .select('id, status, expires_at, created_at')
+      .eq('user_id', userId)
+      .in('status', [...ACTIVE_STATUSES])
+      .or(`expires_at.is.null,expires_at.gt.${now}`);
 
-  if (error) {
-    if (__DEV__) console.warn('[cleanupSpots] count active failed', error.message);
-    return { ok: false, error: error.message };
+    if (error) {
+      return { ok: false, errorCode: classifyCleanupErrorLogged('cleanupSpots.countActive', error) };
+    }
+
+    const count = (data ?? []).filter((row) =>
+      isSpotActive(row as { status: string; expires_at: string | null; created_at?: string })
+    ).length;
+
+    return { ok: true, count };
+  } catch (e) {
+    return { ok: false, errorCode: classifyCleanupErrorLogged('cleanupSpots.countActive', e) };
   }
-
-  const count = (data ?? []).filter((row) =>
-    isSpotActive(row as { status: string; expires_at: string | null; created_at?: string })
-  ).length;
-
-  return { ok: true, count };
 }
 
 export async function fetchOwnActiveCleanupSpots(userId: string): Promise<CleanupSpot[]> {
@@ -293,36 +299,47 @@ export async function fetchUnclaimedCleanupRewards(userId: string): Promise<Clea
 export async function claimCleanupReward(spotId: string): Promise<boolean> {
   if (!isSupabaseConfigured()) return false;
 
-  const { error } = await getSupabase()
+  const { data, error } = await getSupabase()
     .from('cleanup_spots')
     .update({ cleaned_reward_claimed: true })
     .eq('id', spotId)
     .eq('status', 'cleaned')
-    .eq('cleaned_reward_claimed', false);
+    .eq('cleaned_reward_claimed', false)
+    .select('id');
 
   if (error) {
     if (__DEV__) console.warn('[cleanupSpots] claim reward failed', error.message);
     return false;
   }
 
-  return true;
+  return (data?.length ?? 0) > 0;
 }
 
-function mapInsertError(message: string): CreateCleanupSpotErrorCode {
-  const m = message.toLowerCase();
-  if (
-    m.includes('report_photo_path') ||
-    m.includes('proof_path') ||
-    m.includes('owner_acknowledged_at') ||
-    m.includes('pending_review') ||
-    m.includes('cleanup_spots_status_check')
-  ) {
-    return 'schema_outdated';
+function mapInsertError(error: unknown): CleanupActionErrorCode {
+  const classified = classifyCleanupErrorLogged('cleanupSpots.insert', error);
+  return classified;
+}
+
+async function inspectSpotActionBlock(spotId: string): Promise<CleanupActionErrorCode> {
+  try {
+    const { data, error } = await getSupabase()
+      .from('cleanup_spots')
+      .select('status, cleaned_reward_claimed')
+      .eq('id', spotId)
+      .maybeSingle();
+
+    if (error) {
+      return classifyCleanupErrorLogged('cleanupSpots.inspect', error);
+    }
+    if (!data) return 'already_processed';
+    if (data.status === 'pending_review' || data.status === 'rejected') return 'moderation';
+    if (data.status === 'cleaned' && data.cleaned_reward_claimed) {
+      return 'reward_already_claimed';
+    }
+    return 'already_processed';
+  } catch (e) {
+    return classifyCleanupErrorLogged('cleanupSpots.inspect', e);
   }
-  if (m.includes('0 rows') || m.includes('json object requested')) {
-    return 'schema_outdated';
-  }
-  return 'unknown';
 }
 
 async function fetchLatestOwnPendingSpot(
@@ -359,179 +376,210 @@ export async function createCleanupSpotAt(
   }
 ): Promise<{
   spot: CleanupSpot | null;
-  error: string | null;
-  errorCode: CreateCleanupSpotErrorCode | null;
+  errorCode: CleanupActionErrorCode | null;
 }> {
   const { kind, reportPhotoPath, note } = options;
   const trimmedNote = note?.trim() || null;
 
   if (!isSupabaseConfigured()) {
-    return { spot: null, error: 'missing_supabase', errorCode: 'missing_supabase' };
+    return { spot: null, errorCode: 'missing_supabase' };
   }
 
   if (kind === 'trash' && !reportPhotoPath?.trim()) {
-    return { spot: null, error: 'photo_required', errorCode: 'photo_required' };
+    return { spot: null, errorCode: 'photo_required' };
   }
 
   if (kind === 'help' && !trimmedNote) {
-    return { spot: null, error: 'description_required', errorCode: 'description_required' };
+    return { spot: null, errorCode: 'description_required' };
   }
 
-  const userId = await getCurrentAuthUserId();
-  if (!userId) {
-    return { spot: null, error: 'not_authenticated', errorCode: 'not_authenticated' };
-  }
+  try {
+    const userId = await getCurrentAuthUserId();
+    if (!userId) {
+      return { spot: null, errorCode: 'not_authenticated' };
+    }
 
-  const activeResult = await countActiveCleanupSpotsForUser(userId);
-  if (!activeResult.ok) {
-    return { spot: null, error: activeResult.error, errorCode: 'unknown' };
-  }
-  if (activeResult.count >= CLEANUP_SPOT_MAX_ACTIVE_PER_USER) {
-    return { spot: null, error: 'active_limit', errorCode: 'active_limit' };
-  }
+    const activeResult = await countActiveCleanupSpotsForUser(userId);
+    if (!activeResult.ok) {
+      return { spot: null, errorCode: activeResult.errorCode };
+    }
+    if (activeResult.count >= CLEANUP_SPOT_MAX_ACTIVE_PER_USER) {
+      return { spot: null, errorCode: 'active_limit' };
+    }
 
-  const expiresAt = defaultExpiresAtIso();
-  const { error: insertError } = await getSupabase().from('cleanup_spots').insert({
-    user_id: userId,
-    latitude,
-    longitude,
-    kind,
-    note: trimmedNote,
-    expires_at: expiresAt,
-    status: 'pending_review',
-    report_photo_path: kind === 'trash' ? reportPhotoPath!.trim() : null,
-  });
+    const expiresAt = defaultExpiresAtIso();
+    const { error: insertError } = await getSupabase().from('cleanup_spots').insert({
+      user_id: userId,
+      latitude,
+      longitude,
+      kind,
+      note: trimmedNote,
+      expires_at: expiresAt,
+      status: 'pending_review',
+      report_photo_path: kind === 'trash' ? reportPhotoPath!.trim() : null,
+    });
 
-  if (insertError) {
-    if (__DEV__) console.warn('[cleanupSpots] insert failed', insertError.message);
+    if (insertError) {
+      return {
+        spot: null,
+        errorCode: mapInsertError(insertError),
+      };
+    }
+
+    const spot = await fetchLatestOwnPendingSpot(userId, latitude, longitude);
+    if (spot) {
+      return { spot, errorCode: null };
+    }
+
+    classifyCleanupErrorLogged('cleanupSpots.insertInvisible', 'insert_ok_but_row_not_visible');
     return {
       spot: null,
-      error: insertError.message,
-      errorCode: mapInsertError(insertError.message),
+      errorCode: 'unknown',
     };
+  } catch (e) {
+    return { spot: null, errorCode: classifyCleanupErrorLogged('cleanupSpots.create', e) };
   }
-
-  const spot = await fetchLatestOwnPendingSpot(userId, latitude, longitude);
-  if (spot) {
-    return { spot, error: null, errorCode: null };
-  }
-
-  return {
-    spot: null,
-    error: 'insert_ok_but_row_not_visible',
-    errorCode: 'schema_outdated',
-  };
 }
 
 export async function submitCleanupProof(
   spotId: string,
   proofPath: string
-): Promise<{ ok: boolean; error: string | null }> {
+): Promise<{ ok: boolean; errorCode: CleanupActionErrorCode | null }> {
   if (!isSupabaseConfigured()) {
-    return { ok: false, error: 'missing_supabase' };
+    return { ok: false, errorCode: 'missing_supabase' };
   }
 
   if (!proofPath.trim()) {
-    return { ok: false, error: 'photo_required' };
+    return { ok: false, errorCode: 'photo_required' };
   }
 
-  const userId = await getCurrentAuthUserId();
-  if (!userId) {
-    return { ok: false, error: 'not_authenticated' };
+  try {
+    const userId = await getCurrentAuthUserId();
+    if (!userId) {
+      return { ok: false, errorCode: 'not_authenticated' };
+    }
+
+    const { data, error } = await getSupabase()
+      .from('cleanup_spots')
+      .update({
+        status: 'pending_cleanup',
+        cleaned_by: userId,
+        proof_path: proofPath,
+        cleaned_at: null,
+        cleaned_reward_claimed: false,
+      })
+      .eq('id', spotId)
+      .eq('status', 'open')
+      .select('id');
+
+    if (error) {
+      return { ok: false, errorCode: classifyCleanupErrorLogged('cleanupSpots.submitProof', error) };
+    }
+
+    if (!data?.length) {
+      return { ok: false, errorCode: await inspectSpotActionBlock(spotId) };
+    }
+
+    return { ok: true, errorCode: null };
+  } catch (e) {
+    return { ok: false, errorCode: classifyCleanupErrorLogged('cleanupSpots.submitProof', e) };
   }
-
-  const { data, error } = await getSupabase()
-    .from('cleanup_spots')
-    .update({
-      status: 'pending_cleanup',
-      cleaned_by: userId,
-      proof_path: proofPath,
-      cleaned_at: null,
-      cleaned_reward_claimed: false,
-    })
-    .eq('id', spotId)
-    .eq('status', 'open')
-    .select('id');
-
-  if (error) {
-    if (__DEV__) console.warn('[cleanupSpots] submit proof failed', error.message);
-    return { ok: false, error: error.message };
-  }
-
-  if (!data?.length) {
-    return { ok: false, error: 'not_updated' };
-  }
-
-  return { ok: true, error: null };
 }
 
 /** Help quest: volunteer responds without proof photo; reward from requester comes later. */
 export async function respondToHelpSpot(
   spotId: string
-): Promise<{ ok: boolean; error: string | null }> {
+): Promise<{ ok: boolean; errorCode: CleanupActionErrorCode | null }> {
   if (!isSupabaseConfigured()) {
-    return { ok: false, error: 'missing_supabase' };
+    return { ok: false, errorCode: 'missing_supabase' };
   }
 
-  const userId = await getCurrentAuthUserId();
-  if (!userId) {
-    return { ok: false, error: 'not_authenticated' };
+  try {
+    const userId = await getCurrentAuthUserId();
+    if (!userId) {
+      return { ok: false, errorCode: 'not_authenticated' };
+    }
+
+    const { data, error } = await getSupabase()
+      .from('cleanup_spots')
+      .update({
+        status: 'pending_cleanup',
+        cleaned_by: userId,
+        proof_path: null,
+        cleaned_at: null,
+        cleaned_reward_claimed: true,
+      })
+      .eq('id', spotId)
+      .eq('kind', 'help')
+      .eq('status', 'open')
+      .select('id');
+
+    if (error) {
+      return { ok: false, errorCode: classifyCleanupErrorLogged('cleanupSpots.respondHelp', error) };
+    }
+
+    if (!data?.length) {
+      return { ok: false, errorCode: await inspectSpotActionBlock(spotId) };
+    }
+
+    return { ok: true, errorCode: null };
+  } catch (e) {
+    return { ok: false, errorCode: classifyCleanupErrorLogged('cleanupSpots.respondHelp', e) };
   }
-
-  const { data, error } = await getSupabase()
-    .from('cleanup_spots')
-    .update({
-      status: 'pending_cleanup',
-      cleaned_by: userId,
-      proof_path: null,
-      cleaned_at: null,
-      cleaned_reward_claimed: true,
-    })
-    .eq('id', spotId)
-    .eq('kind', 'help')
-    .eq('status', 'open')
-    .select('id');
-
-  if (error) {
-    if (__DEV__) console.warn('[cleanupSpots] respond help failed', error.message);
-    return { ok: false, error: error.message };
-  }
-
-  if (!data?.length) {
-    return { ok: false, error: 'not_updated' };
-  }
-
-  return { ok: true, error: null };
 }
 
-export async function acknowledgeOwnerCleanupSpot(spotId: string): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false;
-
-  const { data, error } = await getSupabase()
-    .from('cleanup_spots')
-    .update({ owner_acknowledged_at: nowIso() })
-    .eq('id', spotId)
-    .eq('status', 'cleaned')
-    .is('owner_acknowledged_at', null)
-    .select('id');
-
-  if (error) {
-    if (__DEV__) console.warn('[cleanupSpots] owner acknowledge failed', error.message);
-    return false;
+export async function acknowledgeOwnerCleanupSpot(
+  spotId: string
+): Promise<{ ok: boolean; errorCode: CleanupActionErrorCode | null }> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, errorCode: 'missing_supabase' };
   }
 
-  return (data?.length ?? 0) > 0;
+  try {
+    const { data, error } = await getSupabase()
+      .from('cleanup_spots')
+      .update({ owner_acknowledged_at: nowIso() })
+      .eq('id', spotId)
+      .eq('status', 'cleaned')
+      .is('owner_acknowledged_at', null)
+      .select('id');
+
+    if (error) {
+      return {
+        ok: false,
+        errorCode: classifyCleanupErrorLogged('cleanupSpots.ownerAcknowledge', error),
+      };
+    }
+
+    if (!data?.length) {
+      return { ok: false, errorCode: await inspectSpotActionBlock(spotId) };
+    }
+
+    return { ok: true, errorCode: null };
+  } catch (e) {
+    return {
+      ok: false,
+      errorCode: classifyCleanupErrorLogged('cleanupSpots.ownerAcknowledge', e),
+    };
+  }
 }
 
-export async function deleteOwnCleanupSpot(spotId: string): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false;
-
-  const { error } = await getSupabase().from('cleanup_spots').delete().eq('id', spotId);
-
-  if (error) {
-    if (__DEV__) console.warn('[cleanupSpots] delete failed', error.message);
-    return false;
+export async function deleteOwnCleanupSpot(
+  spotId: string
+): Promise<{ ok: boolean; errorCode: CleanupActionErrorCode | null }> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, errorCode: 'missing_supabase' };
   }
 
-  return true;
+  try {
+    const { error } = await getSupabase().from('cleanup_spots').delete().eq('id', spotId);
+
+    if (error) {
+      return { ok: false, errorCode: classifyCleanupErrorLogged('cleanupSpots.delete', error) };
+    }
+
+    return { ok: true, errorCode: null };
+  } catch (e) {
+    return { ok: false, errorCode: classifyCleanupErrorLogged('cleanupSpots.delete', e) };
+  }
 }

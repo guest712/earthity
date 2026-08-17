@@ -9,7 +9,9 @@ import { CRAFT_RECIPES } from '../../../features/crafting/craft.constants';
 import { isConsumableItem } from '../../../features/crafting/consumables';
 import type { CraftedItemId, DropId } from '../../../lib/shared/types';
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+
+import { Alert } from '../../../lib/ui/appAlert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const TOTAL_SLOTS = 12;
@@ -25,9 +27,13 @@ type InventorySlotItem = {
   isWateringCan?: boolean;
 };
 
-export default function InventoryScreen() {
+type InventoryScreenProps = {
+  embedded?: boolean;
+};
+
+export default function InventoryScreen({ embedded = false }: InventoryScreenProps) {
   const { t, lang } = useTranslation();
-  const { resources, drops, crafted, activateConsumable } = useInventory();
+  const { resources, drops, crafted, upcycleMaterials, gardenSeeds, gardenHarvest, essentialOils, activateConsumable } = useInventory();
   const [category, setCategory] = useState<InventoryCategory>('resources');
 
   const categoryLabel: Record<InventoryCategory, string> = {
@@ -76,6 +82,60 @@ export default function InventoryScreen() {
         image: require('../../../assets/images/items/feed.png'),
         quantity: resources.feed,
       },
+      {
+        id: 'carrot',
+        label: t.itemCarrotSeeds,
+        emoji: '🥕',
+        quantity: gardenSeeds.carrot ?? 0,
+      },
+      {
+        id: 'radish',
+        label: t.itemRadishSeeds,
+        emoji: '🥬',
+        quantity: gardenSeeds.radish ?? 0,
+      },
+      {
+        id: 'rose',
+        label: t.itemRoseBulbs,
+        emoji: '🌹',
+        quantity: gardenSeeds.rose ?? 0,
+      },
+      {
+        id: 'garden_harvest_carrot',
+        label: t.itemCarrotHarvest,
+        emoji: '🥕',
+        quantity: gardenHarvest.carrot ?? 0,
+      },
+      {
+        id: 'garden_harvest_radish',
+        label: t.itemRadishHarvest,
+        emoji: '🥬',
+        quantity: gardenHarvest.radish ?? 0,
+      },
+      {
+        id: 'garden_harvest_rose',
+        label: t.itemRoseHarvest,
+        emoji: '🌹',
+        quantity: gardenHarvest.rose ?? 0,
+      },
+      {
+        id: 'essential_oil_rose',
+        label: t.itemRoseEssentialOil,
+        emoji: '🫙',
+        quantity: essentialOils.rose ?? 0,
+      },
+      {
+        id: 'glue',
+        label: t.itemGlue,
+        emoji: '🧴',
+        quantity: resources.glue,
+      },
+      {
+        id: 'fertilizer',
+        label: t.itemFertilizer,
+        emoji: '🌿',
+        quantity: resources.fertilizer ?? 0,
+      },
     ];
 
     for (const dropId of DROP_IDS) {
@@ -88,17 +148,21 @@ export default function InventoryScreen() {
       });
     }
 
+    // Upcycled materials are stocked separately from finished crafts, so their
+    // count comes from a different bucket even though the recipe is the same.
     for (const recipe of CRAFT_RECIPES) {
       items.push({
         id: recipe.id,
         label: recipe.label[lang] ?? recipe.label.en,
         emoji: recipe.emoji,
-        quantity: crafted[recipe.id] ?? 0,
+        quantity: recipe.producesMaterial
+          ? upcycleMaterials[recipe.producesMaterial] ?? 0
+          : crafted[recipe.id] ?? 0,
       });
     }
 
     return items;
-  }, [t, resources, drops, crafted, lang]);
+  }, [t, resources, drops, crafted, upcycleMaterials, gardenSeeds, gardenHarvest, essentialOils, lang]);
 
   const visibleItems = useMemo(() => {
     return allItems.filter((item) => {
@@ -120,8 +184,8 @@ export default function InventoryScreen() {
     }
   };
 
-  return (
-    <SafeAreaView style={styles.container}>
+  const content = (
+    <>
       <View style={styles.header}>
         <Text style={styles.title}>{t.inventoryTitle}</Text>
       </View>
@@ -179,8 +243,14 @@ export default function InventoryScreen() {
           </TouchableOpacity>
         )}
       />
-    </SafeAreaView>
+    </>
   );
+
+  if (embedded) {
+    return <View style={styles.container}>{content}</View>;
+  }
+
+  return <SafeAreaView style={styles.container}>{content}</SafeAreaView>;
 }
 
 const styles = StyleSheet.create({

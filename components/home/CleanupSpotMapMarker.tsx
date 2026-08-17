@@ -3,6 +3,7 @@ import { Platform, Text, View } from 'react-native';
 import { Marker } from 'react-native-maps';
 
 import type { CleanupSpot, CleanupSpotKind } from '../../features/cleanupSpots/cleanupSpot.types';
+import { MAP_LAYER_Z_INDEX } from '../../lib/map/mapMarker.constants';
 import { getCleanupSpotMarkerStyle } from './cleanupSpotMarkerStyle';
 
 export function cleanupSpotMarkerEmoji(kind: CleanupSpotKind): string {
@@ -38,7 +39,7 @@ export default function CleanupSpotMapMarker({
   coordinate,
   spot,
   selected = false,
-  zIndex = 8,
+  zIndex = MAP_LAYER_Z_INDEX.cleanup,
   title,
   epicLabel,
   onPress,

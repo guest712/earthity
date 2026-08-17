@@ -1,6 +1,6 @@
 import type { SpawnedCreature } from '../../../lib/shared/types';
 import { getDistance } from '../../../lib/shared/game-utils';
-import type { StoryPartPickup, WhiteFoxStorySave } from '../storyQuest.types';
+import type { StoryPartPickup, WhiteFoxStorySave } from '../../../lib/shared/storyQuest.types';
 import { E_PARTS_ITEM_ID } from '../../items/questItems.constants';
 import {
   WHITE_FOX_APPROACH_DISTANCE_M,
@@ -88,6 +88,7 @@ export function rollWhiteFoxSpawn(params: {
   tutorialCompleted: boolean;
   now?: number;
   rng?: number;
+  spawnChance?: number;
 }): WhiteFoxStorySave {
   const { save, baseLatitude, baseLongitude, tutorialCompleted, now = Date.now(), rng = Math.random() } =
     params;
@@ -97,7 +98,7 @@ export function rollWhiteFoxSpawn(params: {
   }
 
   const nextRollAt = { ...save, lastSpawnRollAt: now };
-  if (rng >= WHITE_FOX_SPAWN_CHANCE) {
+  if (rng >= (params.spawnChance ?? WHITE_FOX_SPAWN_CHANCE)) {
     return nextRollAt;
   }
 

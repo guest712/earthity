@@ -109,7 +109,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     borderColor: '#2d6a3f',
-    zIndex: 100,
+    zIndex: 2100,
+    elevation: 2100,
   },
   creatureName: {
     fontSize: 18,

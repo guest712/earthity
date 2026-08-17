@@ -10,15 +10,23 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Marker } from 'react-native-maps';
 
+import { MAP_LAYER_Z_INDEX } from '../../lib/map/mapMarker.constants';
+
 const MARKER_SIZE = 44;
 
 type Props = {
   coordinate: { latitude: number; longitude: number };
   image: ImageSourcePropType;
   onPress: () => void;
+  zIndex?: number;
 };
 
-export default function WhiteFoxStoryMarker({ coordinate, image, onPress }: Props) {
+export default function WhiteFoxStoryMarker({
+  coordinate,
+  image,
+  onPress,
+  zIndex = MAP_LAYER_Z_INDEX.story,
+}: Props) {
   const pulse = useSharedValue(0.35);
 
   useEffect(() => {
@@ -43,7 +51,13 @@ export default function WhiteFoxStoryMarker({ coordinate, image, onPress }: Prop
   }));
 
   return (
-    <Marker coordinate={coordinate} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges onPress={onPress}>
+    <Marker
+      coordinate={coordinate}
+      anchor={{ x: 0.5, y: 0.5 }}
+      tracksViewChanges
+      onPress={onPress}
+      zIndex={zIndex}
+    >
       <View style={{ width: MARKER_SIZE * 2.2, height: MARKER_SIZE * 2.2, alignItems: 'center', justifyContent: 'center' }}>
         <Animated.View
           style={[

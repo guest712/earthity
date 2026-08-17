@@ -10,6 +10,16 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+type AuthParamValue = string | string[] | undefined;
+
+function firstAuthParam(value: AuthParamValue): string | undefined {
+  return typeof value === 'string'
+    ? value
+    : Array.isArray(value)
+      ? value[0]
+      : undefined;
+}
+
 /** Opened by confirm-email deep link (`earthity://auth/callback?code=…`). */
 export default function AuthCallbackScreen() {
   const { t } = useTranslation();
@@ -26,26 +36,24 @@ export default function AuthCallbackScreen() {
 
   const [failed, setFailed] = useState(false);
   const handledRef = useRef(false);
+  const {
+    code,
+    access_token,
+    refresh_token,
+    error,
+    error_description,
+  } = params;
 
-  const authParams = useMemo(() => {
-    const one = (key: keyof typeof params): string | undefined => {
-      const v = params[key];
-      return typeof v === 'string' ? v : Array.isArray(v) ? v[0] : undefined;
-    };
-    return {
-      code: one('code'),
-      access_token: one('access_token'),
-      refresh_token: one('refresh_token'),
-      error: one('error'),
-      error_description: one('error_description'),
-    };
-  }, [
-    params.code,
-    params.access_token,
-    params.refresh_token,
-    params.error,
-    params.error_description,
-  ]);
+  const authParams = useMemo(
+    () => ({
+      code: firstAuthParam(code),
+      access_token: firstAuthParam(access_token),
+      refresh_token: firstAuthParam(refresh_token),
+      error: firstAuthParam(error),
+      error_description: firstAuthParam(error_description),
+    }),
+    [code, access_token, refresh_token, error, error_description]
+  );
 
   useEffect(() => {
     if (accessToken) {
