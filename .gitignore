@@ -83,3 +83,7 @@ backup/
 # Локальный экспорт исходников без тяжёлых папок (см. tar/scripts)
 earthity-src.zip
 e_3d.zip
+
+# 3D experiments and Blender autosaves (not shipped)
+artifacts/
+*.blend1

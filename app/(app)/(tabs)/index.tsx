@@ -32,6 +32,7 @@ import { useFeatureGate } from '../../../lib/tutorial/FeatureGateContext';
 import { useEnergy } from '../../../features/energy/energy.context';
 import EnergyJourneyOverlay from '../../../components/tutorial/EnergyJourneyOverlay';
 import type { SolarPreviewMode } from '../../../lib/world/solarCycle';
+import type { WeatherPreviewMode } from '../../../lib/world/regionalWeather';
 import { useMapShellOverlay } from '../../../lib/map/MapShellOverlayContext';
 import { useDevToolsHostSetter } from '../../../lib/dev/DevToolsHostContext';
 import { appToast } from '../../../lib/ui/appAlert';
@@ -107,9 +108,27 @@ function HomeMainContent({ main, tutorialBridge }: HomeMainContentProps) {
   const { t, header, devTools, creature, map, cleanup, dropToast, story } = main;
   const [solarPreviewMode, setSolarPreviewMode] =
     useState<SolarPreviewMode>('real');
+  const [weatherPreviewMode, setWeatherPreviewMode] =
+    useState<WeatherPreviewMode>('real');
   const cycleSolarPreview = () => {
     const modes: SolarPreviewMode[] = ['real', 'dawn', 'day', 'sunset', 'night'];
     setSolarPreviewMode((current) => {
+      const index = modes.indexOf(current);
+      return modes[(index + 1) % modes.length];
+    });
+  };
+  const cycleWeatherPreview = () => {
+    const modes: WeatherPreviewMode[] = [
+      'real',
+      'clear',
+      'cloudy',
+      'overcast',
+      'rain',
+      'fog',
+      'snow',
+      'storm',
+    ];
+    setWeatherPreviewMode((current) => {
       const index = modes.indexOf(current);
       return modes[(index + 1) % modes.length];
     });
@@ -120,6 +139,8 @@ function HomeMainContent({ main, tutorialBridge }: HomeMainContentProps) {
       ...devTools,
       solarPreviewMode,
       onCycleSolarPreview: cycleSolarPreview,
+      weatherPreviewMode,
+      onCycleWeatherPreview: cycleWeatherPreview,
       onDevResetTutorial: __DEV__ ? tutorial.resetTutorialForDev : undefined,
     });
   });
@@ -256,6 +277,8 @@ function HomeMainContent({ main, tutorialBridge }: HomeMainContentProps) {
     tutorial.isActive && tutorial.step !== 'training_cleanup' && creature == null;
 
   const blockCreatureClose = tutorial.isActive && tutorial.step === 'care_action';
+  const isEncounterScreenOpen =
+    creature != null || Boolean(story?.firstAnomalyEncounterOpen);
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
@@ -307,6 +330,7 @@ function HomeMainContent({ main, tutorialBridge }: HomeMainContentProps) {
           mapMode={map.mapMode}
           mapEngine={map.mapEngine}
           solarPreviewMode={solarPreviewMode}
+          weatherPreviewMode={weatherPreviewMode}
           deviceHeading={map.deviceHeading}
           isAutoCompassCurrentModeEnabled={map.isAutoCompassCurrentModeEnabled}
           autoCompass2DEnabled={map.autoCompass2DEnabled}
@@ -346,8 +370,8 @@ function HomeMainContent({ main, tutorialBridge }: HomeMainContentProps) {
           showResourceStrip={isFeatureUnlocked('resources')}
           showCreateQuest={isFeatureUnlocked('create_quest') && !tutorial.isActive}
           showActiveBuffs={!tutorial.isActive}
-          isObscured={isOverlayOpen}
-          isCovered={isMapCovered}
+          isObscured={isOverlayOpen || isEncounterScreenOpen}
+          isCovered={isMapCovered || isEncounterScreenOpen}
           {...map.mapSectionProps}
         />
       {!tutorial.isActive ? (

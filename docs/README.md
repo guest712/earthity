@@ -1,6 +1,6 @@
 # Документация Earthity
 
-Навигатор по материалам проекта. Обновлено: **16 августа 2026**.
+Навигатор по материалам проекта. Обновлено: **26 августа 2026**.
 
 | Документ | Для кого | Содержание |
 |----------|----------|------------|
@@ -17,6 +17,12 @@
 | [DISTRIBUTION.md](./DISTRIBUTION.md) | Тестеры | EAS Build, APK |
 | [NOTIFICATIONS_SMOKE.md](./NOTIFICATIONS_SMOKE.md) | QA, Android | Локальные reminders: permission, канал, deep link |
 | [EAS_RELEASE_3D_ROLLBACK.md](./EAS_RELEASE_3D_ROLLBACK.md) | Dev | Release без 3D |
+| [DEV_SCENARIO_LAB.md](./DEV_SCENARIO_LAB.md) | Dev, QA | Повторяемые checkpoints, assertions и восстановление тестового сейва |
+| [DEV_SCENARIO_LAB_LOG.md](./DEV_SCENARIO_LAB_LOG.md) | Dev, QA | Решения, ошибки и проверки внедрения Scenario Lab |
+| [REGIONAL_WEATHER.md](./REGIONAL_WEATHER.md) | Dev, QA | Реальная погода, cache, DEV preview, API и лицензирование |
+| [REGIONAL_WEATHER_LOG.md](./REGIONAL_WEATHER_LOG.md) | Dev, QA | Реализация, ошибки и native QA погоды |
+| [ENCOUNTER_SCREEN_LOG.md](./ENCOUNTER_SCREEN_LOG.md) | Dev, QA | Общий экран существ/аномалий, ограничения и native QA |
+| [IDEA_SKETCHES_AVATAR_AND_CHAPTERS.md](./IDEA_SKETCHES_AVATAR_AND_CHAPTERS.md) | Только обсуждение | Необязательные дальние наброски; не roadmap и не разрешение на внедрение |
 
 **Планирование:** [ROADMAP.md](../ROADMAP.md) · [EARTHTY-BACKLOG.md](../EARTHTY-BACKLOG.md)  
 **Видение без сроков:** [frankintsugi.ini](../frankintsugi.ini)

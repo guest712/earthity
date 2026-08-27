@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import DevScenarioLab from '../dev/DevScenarioLab';
 import { IS_EXPO_GO } from '../../lib/dev/map3dRuntime';
+import type { WeatherPreviewMode } from '../../lib/world/regionalWeather';
 import type { SolarPreviewMode } from '../../lib/world/solarCycle';
 import { homeScreenStyles as styles } from './homeScreen.styles';
 
@@ -21,6 +23,8 @@ export type HomeScreenDevToolsProps = {
   onToggleMapEngine: () => void;
   solarPreviewMode?: SolarPreviewMode;
   onCycleSolarPreview?: () => void;
+  weatherPreviewMode?: WeatherPreviewMode;
+  onCycleWeatherPreview?: () => void;
   onDevAddAllConsumables10: () => void;
   onDevAddDobri1000: () => void;
   onDevAddXp1000: () => void;
@@ -42,6 +46,7 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
   const insets = useSafeAreaInsets();
   const [consumablesExpanded, setConsumablesExpanded] = useState(false);
   const [spawnsExpanded, setSpawnsExpanded] = useState(false);
+  const [scenarioLabVisible, setScenarioLabVisible] = useState(false);
 
   if (!__DEV__) {
     return null;
@@ -62,6 +67,8 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
     onToggleMapEngine,
     solarPreviewMode,
     onCycleSolarPreview,
+    weatherPreviewMode,
+    onCycleWeatherPreview,
     onDevAddAllConsumables10,
     onDevAddDobri1000,
     onDevAddXp1000,
@@ -108,6 +115,12 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
       </View>
       {showDevPanel && (
         <View style={[styles.devPanel, { bottom: devDockBottom + 44 }]}>
+          <TouchableOpacity
+            style={[styles.devPanelBtn, styles.devPanelBtnActive]}
+            onPress={() => setScenarioLabVisible(true)}
+          >
+            <Text style={styles.devPanelBtnText}>Scenario Lab</Text>
+          </TouchableOpacity>
           {onTogglePlayerAr != null && playerArEnabled != null ? (
             <TouchableOpacity
               style={[styles.devPanelBtn, playerArEnabled && styles.devPanelBtnActive]}
@@ -163,6 +176,19 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
             >
               <Text style={styles.devPanelBtnText}>
                 visual time: {solarPreviewMode.toUpperCase()}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+          {weatherPreviewMode && onCycleWeatherPreview ? (
+            <TouchableOpacity
+              style={[
+                styles.devPanelBtn,
+                weatherPreviewMode !== 'real' && styles.devPanelBtnActive,
+              ]}
+              onPress={onCycleWeatherPreview}
+            >
+              <Text style={styles.devPanelBtnText}>
+                weather: {weatherPreviewMode.toUpperCase()}
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -258,6 +284,10 @@ export default function HomeScreenDevTools(props: HomeScreenDevToolsProps) {
           ) : null}
         </View>
       )}
+      <DevScenarioLab
+        visible={scenarioLabVisible}
+        onClose={() => setScenarioLabVisible(false)}
+      />
     </>
   );
 }
