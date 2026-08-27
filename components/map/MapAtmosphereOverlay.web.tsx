@@ -1,12 +1,14 @@
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { rgbCss, type SolarCycle } from '../../lib/world/solarCycle';
+import type { RegionalWeather } from '../../lib/world/regionalWeather';
 import { planetaryHorizonGeometry } from '../../lib/map/mapHorizonGeometry';
 
 type Props = {
   cycle: SolarCycle;
   mapMode: '2D' | '3D_Tilt';
   cameraHeadingDeg?: number;
+  weather: RegionalWeather;
 };
 
 export default function MapAtmosphereOverlay({ cycle, mapMode }: Props) {

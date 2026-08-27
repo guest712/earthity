@@ -32,11 +32,13 @@ import {
   projectVisibleStars,
   type ScreenStar,
 } from '../../lib/world/celestialSky';
+import type { RegionalWeather } from '../../lib/world/regionalWeather';
 
 type Props = {
   cycle: SolarCycle;
   mapMode: '2D' | '3D_Tilt';
   cameraHeadingDeg?: number;
+  weather: RegionalWeather;
 };
 
 type AtmosphericCloudSeed = {
@@ -54,6 +56,12 @@ const CLOUD_SEEDS = [
   { y: 0.47, width: 0.5, height: 68, speed: 0.0021, start: 0.61, alpha: 0.68, blur: 12 },
   { y: 0.66, width: 0.34, height: 48, speed: 0.0038, start: 0.36, alpha: 0.64, blur: 9 },
   { y: 0.83, width: 0.56, height: 62, speed: 0.0016, start: 0.84, alpha: 0.56, blur: 13 },
+] as const satisfies readonly AtmosphericCloudSeed[];
+
+const DENSE_CLOUD_SEEDS = [
+  ...CLOUD_SEEDS,
+  { y: 0.2, width: 0.46, height: 58, speed: 0.0025, start: 0.48, alpha: 0.7, blur: 12 },
+  { y: 0.38, width: 0.62, height: 72, speed: 0.0018, start: 0.92, alpha: 0.74, blur: 15 },
 ] as const satisfies readonly AtmosphericCloudSeed[];
 
 const SURFACE_MIST_SEEDS = [
@@ -195,6 +203,7 @@ function AtmosphericCloud({
   cameraHeadingDeg,
   color,
   opacity,
+  driftMultiplier = 1,
 }: {
   clock: AnimatedClock;
   seed: AtmosphericCloudSeed;
@@ -203,6 +212,7 @@ function AtmosphericCloud({
   cameraHeadingDeg: number;
   color: string;
   opacity: number;
+  driftMultiplier?: number;
 }) {
   const cloudWidth = Math.max(118, width * seed.width);
   const cloudHeight = seed.height;
@@ -219,9 +229,9 @@ function AtmosphericCloud({
     // completely empty while the layer drifts across a portrait viewport.
     const travel = width + cloudWidth * 1.18;
     const headingShift = (cameraHeadingDeg / 360) * width * 0.18;
-    const translateX = ((clock.value * seed.speed + seed.start * travel - headingShift) % travel + travel) % travel - cloudWidth;
+    const translateX = ((clock.value * seed.speed * driftMultiplier + seed.start * travel - headingShift) % travel + travel) % travel - cloudWidth;
     return [{ translateX }, { translateY: horizonPeakY * seed.y }];
-  }, [cameraHeadingDeg, cloudWidth, horizonPeakY, seed.speed, seed.start, seed.y, width]);
+  }, [cameraHeadingDeg, cloudWidth, driftMultiplier, horizonPeakY, seed.speed, seed.start, seed.y, width]);
 
   return (
     <Group transform={transform}>
@@ -231,6 +241,74 @@ function AtmosphericCloud({
       <Path path={cloudPath} color={color} opacity={opacity * seed.alpha * 0.82}>
         <BlurMask blur={seed.blur * 0.42} style="normal" />
       </Path>
+    </Group>
+  );
+}
+
+function WeatherParticles({
+  clock,
+  weather,
+  width,
+  height,
+  cameraHeadingDeg,
+  daylight,
+}: {
+  clock: AnimatedClock;
+  weather: RegionalWeather;
+  width: number;
+  height: number;
+  cameraHeadingDeg: number;
+  daylight: number;
+}) {
+  const isSnow = weather.condition === 'snow';
+  const isWet = weather.condition === 'rain' || weather.condition === 'storm';
+  const visible = isSnow || isWet;
+  const relativeWind = headingDeltaDeg(cameraHeadingDeg, weather.windDirectionDeg);
+  const windLean = Math.sin((relativeWind * Math.PI) / 180);
+  const path = useMemo(() => {
+    const next = Skia.Path.Make();
+    const count = isSnow ? 48 : 72;
+    for (let index = 0; index < count; index++) {
+      const noiseX = (Math.sin(index * 91.713 + 0.41) + 1) / 2;
+      const noiseY = (Math.sin(index * 47.271 + 1.83) + 1) / 2;
+      const x = -width * 0.18 + noiseX * width * 1.36;
+      const y = -height + noiseY * height * 2;
+      if (isSnow) {
+        next.addCircle(x, y, 1.1 + (index % 4) * 0.42);
+      } else {
+        const length = 12 + (index % 5) * 3;
+        next.moveTo(x, y);
+        next.lineTo(x + windLean * length * 0.62, y + length);
+      }
+    }
+    return next;
+  }, [height, isSnow, width, windLean]);
+  const transform = useDerivedValue(() => {
+    const fallSpeed = isSnow
+      ? 0.018 + weather.intensity * 0.018
+      : 0.105 + weather.intensity * 0.09;
+    const translateY = ((clock.value * fallSpeed) % height + height) % height;
+    const translateX = windLean * translateY * (isSnow ? 0.13 : 0.05);
+    return [{ translateX }, { translateY }];
+  }, [height, isSnow, weather.intensity, windLean]);
+
+  if (!visible || weather.intensity <= 0.04) return null;
+  const color = isSnow
+    ? rgbCss([242, 248, 252], 0.5 + weather.intensity * 0.36)
+    : rgbCss(
+        lerpRgb([168, 196, 218], [214, 230, 242], daylight),
+        0.3 + weather.intensity * 0.42
+      );
+
+  return (
+    <Group transform={transform}>
+      <Path
+        path={path}
+        color={color}
+        style={isSnow ? 'fill' : 'stroke'}
+        strokeWidth={isSnow ? 1 : 1.15}
+        strokeCap="round"
+      />
     </Group>
   );
 }
@@ -420,6 +498,7 @@ function RareMeteor({
 
 export default function MapAtmosphereOverlay({
   cycle,
+  weather,
   mapMode,
   cameraHeadingDeg = 0,
 }: Props) {
@@ -432,7 +511,12 @@ export default function MapAtmosphereOverlay({
   const earthCx = horizon.centerX;
   const clock = useClock();
   const previewNight = cycle.previewMode === 'night';
-  const effectiveStarAlpha = previewNight ? 1 : colors.starAlpha;
+  const celestialVisibility = clamp(
+    1 - weather.cloudCover * 0.88 - weather.fogDensity * 0.65,
+    0.04,
+    1
+  );
+  const effectiveStarAlpha = (previewNight ? 1 : colors.starAlpha) * celestialVisibility;
 
   const skyPath = useMemo(() => {
     const path = Skia.Path.Make();
@@ -488,7 +572,7 @@ export default function MapAtmosphereOverlay({
   const sunY = horizonPeakY - sunLift;
   const showSun = elevationDeg > -8;
   const lowSunBoost = 1 - clamp(Math.abs(elevationDeg) / 42, 0, 1);
-  const sunRayStrength = 0.42 + lowSunBoost * 0.32;
+  const sunRayStrength = (0.42 + lowSunBoost * 0.32) * celestialVisibility;
   const observationDate = useMemo(() => new Date(cycle.timestampMs), [cycle.timestampMs]);
   const horizontalStars = useMemo(
     () =>
@@ -565,14 +649,32 @@ export default function MapAtmosphereOverlay({
     return path;
   }, [moonX, moonY]);
 
+  const baseCloudColor = lerpRgb([126, 140, 166], [250, 252, 250], daylight);
   const cloudColor = rgbCss(
-    lerpRgb([126, 140, 166], [250, 252, 250], daylight),
+    lerpRgb(baseCloudColor, [62, 72, 82], weather.intensity * 0.58),
     1
   );
   // Readable on an actual phone display while remaining a veil rather than a
   // foreground sprite. The previous compounded opacity dropped below 5% for
   // several seeds after blur and was effectively invisible.
-  const cloudOpacity = 0.36 + daylight * 0.18;
+  const cloudOpacity = clamp(
+    0.08 + weather.cloudCover * 0.76 + weather.intensity * 0.12,
+    0,
+    1
+  );
+  const cloudCount = Math.max(1, Math.ceil(weather.cloudCover * DENSE_CLOUD_SEEDS.length));
+  const windSign = Math.sin(
+    (headingDeltaDeg(cameraHeadingDeg, weather.windDirectionDeg) * Math.PI) / 180
+  ) >= 0 ? 1 : -1;
+  const cloudDriftMultiplier = windSign * clamp(0.55 + weather.windSpeedKmh / 20, 0.45, 2.8);
+  const weatherFogAlpha = clamp(
+    weather.fogDensity * 0.62 +
+      (weather.condition === 'rain' || weather.condition === 'storm'
+        ? weather.intensity * 0.08
+        : 0),
+    0,
+    1
+  );
 
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.overlay]}>
@@ -607,7 +709,7 @@ export default function MapAtmosphereOverlay({
             ) : null}
 
             <Group clip={skyPath}>
-              {CLOUD_SEEDS.map((seed, index) => (
+              {DENSE_CLOUD_SEEDS.slice(0, cloudCount).map((seed, index) => (
                 <AtmosphericCloud
                   key={index}
                   clock={clock}
@@ -617,12 +719,13 @@ export default function MapAtmosphereOverlay({
                   cameraHeadingDeg={cameraHeadingDeg}
                   color={cloudColor}
                   opacity={cloudOpacity}
+                  driftMultiplier={cloudDriftMultiplier}
                 />
               ))}
             </Group>
 
             {showMoon ? (
-              <Group>
+              <Group opacity={celestialVisibility}>
                 <Circle
                   cx={moonX}
                   cy={moonY}
@@ -658,7 +761,7 @@ export default function MapAtmosphereOverlay({
             ) : null}
 
             {showSun ? (
-              <Group clip={skyPath}>
+              <Group clip={skyPath} opacity={celestialVisibility}>
                 <SunRayCorona
                   clock={clock}
                   centerX={sunX}
@@ -688,7 +791,7 @@ export default function MapAtmosphereOverlay({
               centerY={moonLightY}
               radius={moonLightRadius}
               color={colors.moon}
-              strength={moonSurfaceLight.strength}
+              strength={moonSurfaceLight.strength * celestialVisibility}
             />
 
             <SurfaceMistVeil
@@ -741,6 +844,34 @@ export default function MapAtmosphereOverlay({
             />
           </Rect>
         )}
+
+        {weatherFogAlpha > 0.015 ? (
+          <Rect
+            x={0}
+            y={isTilt ? Math.max(0, horizonPeakY * 0.56) : 0}
+            width={width}
+            height={height}
+          >
+            <LinearGradient
+              start={vec(0, isTilt ? horizonPeakY * 0.58 : 0)}
+              end={vec(0, height)}
+              colors={[
+                rgbCss(colors.haze, weatherFogAlpha * 0.88),
+                rgbCss(colors.haze, weatherFogAlpha * 0.5),
+                rgbCss(colors.haze, weatherFogAlpha * 0.2),
+              ]}
+            />
+          </Rect>
+        ) : null}
+
+        <WeatherParticles
+          clock={clock}
+          weather={weather}
+          width={width}
+          height={height}
+          cameraHeadingDeg={cameraHeadingDeg}
+          daylight={daylight}
+        />
 
         <Rect x={0} y={0} width={width} height={height}>
           <RadialGradient

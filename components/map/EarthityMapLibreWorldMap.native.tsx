@@ -37,12 +37,12 @@ export default function EarthityMapLibreWorldMap(props: EarthityMapLibreProps) {
   const { latitude, longitude } = props.location;
   const { mapMode, onCameraHeadingChange, recenterTick } = props;
   const palette = useMemo(
-    () => mapLibreSurfacePalette(props.solarCycle),
-    [props.solarCycle]
+    () => mapLibreSurfacePalette(props.solarCycle, props.weather),
+    [props.solarCycle, props.weather]
   );
   const mapLight = useMemo(
-    () => mapLibreLightForSolarCycle(props.solarCycle),
-    [props.solarCycle]
+    () => mapLibreLightForSolarCycle(props.solarCycle, props.weather),
+    [props.solarCycle, props.weather]
   );
   const nightStrength = 1 - props.solarCycle.daylight;
   const autoCompass =
@@ -406,6 +406,7 @@ export default function EarthityMapLibreWorldMap(props: EarthityMapLibreProps) {
       <MapLibreWaterShaderOverlay
         bearingDeg={renderedBearing}
         cycle={props.solarCycle}
+        weather={props.weather}
         enabled={!props.isObscured && appIsActive && mapNativeReady}
         height={viewportSize.height}
         mapRef={mapRef}

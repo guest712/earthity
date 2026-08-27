@@ -4,6 +4,7 @@ import type { Region } from 'react-native-maps';
 
 import type { HomeMapLayerProps } from '../home/HomeMapLayer';
 import type { SolarCycle } from '../../lib/world/solarCycle';
+import type { RegionalWeather } from '../../lib/world/regionalWeather';
 
 export type EarthityMapLibreProps = {
   location: { latitude: number; longitude: number };
@@ -14,6 +15,7 @@ export type EarthityMapLibreProps = {
   autoCompass2DEnabled: boolean;
   autoCompass3DEnabled: boolean;
   solarCycle: SolarCycle;
+  weather: RegionalWeather;
   homeMapLayerProps: HomeMapLayerProps;
   arCreatureSpawnIds: readonly string[];
   hideUserMarker: boolean;

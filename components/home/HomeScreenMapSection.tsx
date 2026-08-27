@@ -9,7 +9,9 @@ import React, {
 } from 'react';
 import type { ImageRequireSource, ImageURISource } from 'react-native';
 import {
+  Linking,
   Platform,
+  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -33,11 +35,17 @@ import StoryHintBanner from '../story/StoryHintBanner';
 import { mapRegionForCoordinate } from '../../lib/map/mapCameraConstants';
 import { mapStyleForSolarCycle } from '../../lib/map/solarMapStyle';
 import { useSolarCycle } from '../../lib/world/useSolarCycle';
+import { useRegionalWeather } from '../../lib/world/useRegionalWeather';
 import { appToast } from '../../lib/ui/appAlert';
 import {
   applySolarPreview,
   type SolarPreviewMode,
 } from '../../lib/world/solarCycle';
+import {
+  applyWeatherPreview,
+  applyWeatherToSolarCycle,
+  type WeatherPreviewMode,
+} from '../../lib/world/regionalWeather';
 import MapAtmosphereOverlay from '../map/MapAtmosphereOverlay';
 import EarthityMapLibreGate from '../map/EarthityMapLibreGate';
 import type { MapLibreProjectionAdapter } from '../map/earthityMapLibreProps';
@@ -51,6 +59,7 @@ export type HomeScreenMapSectionProps = {
   mapMode: '2D' | '3D_Tilt';
   mapEngine: 'google' | 'maplibre';
   solarPreviewMode?: SolarPreviewMode;
+  weatherPreviewMode?: WeatherPreviewMode;
   deviceHeading: number | null;
   isAutoCompassCurrentModeEnabled: boolean;
   autoCompass2DEnabled: boolean;
@@ -112,6 +121,7 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
     mapMode,
     mapEngine,
     solarPreviewMode = 'real',
+    weatherPreviewMode = 'real',
     deviceHeading,
     isAutoCompassCurrentModeEnabled,
     autoCompass2DEnabled,
@@ -171,9 +181,18 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
   const hasLocation = location != null;
   const [mapRenderPhase, setMapRenderPhase] = useState<0 | 1 | 2>(0);
   const liveSolarCycle = useSolarCycle(location?.latitude, location?.longitude);
-  const solarCycle = useMemo(
+  const astronomicalCycle = useMemo(
     () => applySolarPreview(liveSolarCycle, solarPreviewMode),
     [liveSolarCycle, solarPreviewMode]
+  );
+  const liveWeather = useRegionalWeather(location?.latitude, location?.longitude);
+  const weather = useMemo(
+    () => applyWeatherPreview(liveWeather, weatherPreviewMode),
+    [liveWeather, weatherPreviewMode]
+  );
+  const solarCycle = useMemo(
+    () => applyWeatherToSolarCycle(astronomicalCycle, weather),
+    [astronomicalCycle, weather]
   );
   const solarMapStyle = useMemo(() => mapStyleForSolarCycle(solarCycle), [solarCycle]);
   const [cameraHeadingDeg, setCameraHeadingDeg] = useState(0);
@@ -247,6 +266,7 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
               autoCompass2DEnabled={autoCompass2DEnabled}
               autoCompass3DEnabled={autoCompass3DEnabled}
               solarCycle={solarCycle}
+              weather={weather}
               homeMapLayerProps={homeMapLayerProps}
               arCreatureSpawnIds={mapMode === '3D_Tilt' ? arCreatureSpawnIds ?? [] : []}
               hideUserMarker={hideUserMarker ?? false}
@@ -353,9 +373,24 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
         {hasLocation && !isObscured ? (
           <MapAtmosphereOverlay
             cycle={solarCycle}
+            weather={weather}
             mapMode={mapMode}
             cameraHeadingDeg={cameraHeadingDeg}
           />
+        ) : null}
+        {weather.source !== 'fallback' && !isCovered ? (
+          <TouchableOpacity
+            accessibilityRole="link"
+            onPress={() => {
+              void Linking.openURL('https://open-meteo.com/');
+            }}
+            style={[
+              weatherStyles.attribution,
+              { bottom: Math.max(5, insets.bottom + 3) },
+            ]}
+          >
+            <Text style={weatherStyles.attributionText}>Weather: Open-Meteo</Text>
+          </TouchableOpacity>
         ) : null}
         {!cleanupPlacementMode ? hud : null}
         {!cleanupPlacementMode && showMapControls ? (
@@ -414,3 +449,20 @@ export default function HomeScreenMapSection(props: HomeScreenMapSectionProps) {
     </View>
   );
 }
+
+const weatherStyles = StyleSheet.create({
+  attribution: {
+    backgroundColor: 'rgba(5, 14, 10, 0.58)',
+    borderRadius: 7,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    position: 'absolute',
+    right: 7,
+    zIndex: 18,
+  },
+  attributionText: {
+    color: 'rgba(225, 241, 230, 0.78)',
+    fontSize: 9,
+    fontWeight: '600',
+  },
+});

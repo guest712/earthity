@@ -12,10 +12,12 @@ import { useDerivedValue } from 'react-native-reanimated';
 
 import { mapLibreWaterAppearance } from '../../lib/map/mapLibreEarthityStyle';
 import type { SolarCycle } from '../../lib/world/solarCycle';
+import type { RegionalWeather } from '../../lib/world/regionalWeather';
 
 type Props = {
   bearingDeg: number;
   cycle: SolarCycle;
+  weather: RegionalWeather;
   enabled: boolean;
   height: number;
   mapRef: React.RefObject<MapRef | null>;
@@ -166,6 +168,7 @@ function parseHexColor(color: string): readonly [number, number, number, number]
 export default function MapLibreWaterShaderOverlay({
   bearingDeg,
   cycle,
+  weather,
   enabled,
   height,
   mapRef,
@@ -180,7 +183,10 @@ export default function MapLibreWaterShaderOverlay({
     () => Skia.RuntimeEffect.Make(WATER_SHADER_SOURCE),
     []
   );
-  const appearance = useMemo(() => mapLibreWaterAppearance(cycle), [cycle]);
+  const appearance = useMemo(
+    () => mapLibreWaterAppearance(cycle, weather),
+    [cycle, weather]
+  );
   const reflectionColor = useMemo(
     () => parseHexColor(appearance.reflectionColor),
     [appearance.reflectionColor]
