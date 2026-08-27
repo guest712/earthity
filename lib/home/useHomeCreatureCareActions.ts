@@ -97,7 +97,10 @@ export function useHomeCreatureCareActions({
 
     const isTutorialCreature = selectedSpawn.spawnId === TUTORIAL_CREATURE_SPAWN_ID;
 
-    if (!isTutorialCreature && isActionCoolingDown('creature')) return;
+    if (!isTutorialCreature && isActionCoolingDown('creature')) {
+      appToast(t.creaturePopupWait, { tone: 'neutral' });
+      return;
+    }
     const now = Date.now();
     const lastTime = creatureCooldowns[selectedCreature.id] || 0;
 

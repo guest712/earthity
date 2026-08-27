@@ -1,10 +1,13 @@
+import { useEffect, useState } from 'react';
+import * as Haptics from 'expo-haptics';
 import type { LocaleStrings } from '../../lib/i18n/locale-strings';
 import { formatTemplate } from '../../lib/i18n/formatTemplate';
 import { MAX_FEED, MAX_WATER } from '../../features/resources/resource.constants';
-import { Image, Text, TouchableOpacity, View, StyleSheet } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { Text, TouchableOpacity, View, StyleSheet } from 'react-native';
 import type { LanguageCode, Creature } from '../../lib/shared/types';
+import EncounterScreenShell from '../encounters/EncounterScreenShell';
 import CreatureCareStage from './CreatureCareStage';
+import type { EncounterStageReaction } from '../three/EncounterStage.types';
 
 type Props = {
   selectedCreature: Creature;
@@ -35,6 +38,30 @@ export default function CreaturePopup({
   onPressAction,
   onClose,
 }: Props) {
+  const [observed, setObserved] = useState(false);
+  const [stageReaction, setStageReaction] = useState<EncounterStageReaction | null>(null);
+
+  useEffect(() => {
+    setObserved(false);
+    setStageReaction(null);
+  }, [selectedCreature.id]);
+
+  const triggerReaction = (kind: EncounterStageReaction['kind']) => {
+    setStageReaction((current) => ({ key: (current?.key ?? 0) + 1, kind }));
+    void Haptics.selectionAsync();
+  };
+
+  const handleObserve = () => {
+    if (observed) return;
+    setObserved(true);
+    triggerReaction('observe');
+  };
+
+  const handleCare = () => {
+    triggerReaction('care');
+    onPressAction();
+  };
+
   const isCoolingDown =
     creatureCooldowns[selectedCreature.id] &&
     Date.now() - creatureCooldowns[selectedCreature.id] < selectedCreature.cooldown;
@@ -51,99 +78,145 @@ export default function CreaturePopup({
       ? formatTemplate(t.creatureFeedLabel, { current: feedCount, max: MAX_FEED })
       : '';
 
+  void breathStyle;
+
   return (
-    <View style={styles.creaturePopup}>
-      {selectedCreature.id === 'animal1' ? (
-        <Animated.Image
-          source={selectedCreature.image}
-          style={[{ width: 80, height: 80, marginBottom: 8 }, breathStyle]}
-        />
-      ) : (
-        <Image
-          source={selectedCreature.image}
-          style={{ width: 80, height: 80, marginBottom: 8 }}
-        />
-      )}
-
-      <Text style={styles.creatureName}>{selectedCreature.label[lang]}</Text>
-      <Text style={styles.creatureReward}>+{selectedCreature.reward} 🪙</Text>
-
+    <EncounterScreenShell
+      visible
+      eyebrow={t.creatureEncounterEyebrow}
+      title={selectedCreature.label[lang]}
+      subtitle={`+${selectedCreature.reward} 🪙`}
+      closeLabel={t.creaturePopupClose}
+      onClose={onClose}
+      stageReaction={stageReaction}
+      visual={{
+        kind: 'creature',
+        modelSource: selectedCreature.model,
+        fallbackImage: selectedCreature.image,
+        useDreiClone: selectedCreature.arUseDreiClone,
+        basicMaterialColor: selectedCreature.arBasicMaterialColor,
+      }}
+    >
       <CreatureCareStage t={t} interactions={careInteractions} />
 
-      {waterLine ? <Text style={styles.waterText}>{waterLine}</Text> : null}
+      <View style={styles.resourceRow}>
+        {waterLine ? <Text style={styles.waterText}>{waterLine}</Text> : null}
+        {feedLine ? <Text style={styles.feedText}>{feedLine}</Text> : null}
+      </View>
 
-      {feedLine ? <Text style={styles.feedText}>{feedLine}</Text> : null}
+      {observed ? (
+        <View style={styles.observationCard}>
+          <Text style={styles.observation}>✓ {t.creatureEncounterObserved}</Text>
+        </View>
+      ) : null}
 
-      {isFeeding && (
+      {isFeeding ? (
         <View style={styles.feedingBarBg}>
           <View style={[styles.feedingBarFill, { width: `${feedingProgress}%` }]} />
         </View>
-      )}
+      ) : null}
 
-      <TouchableOpacity style={styles.creatureBtn} onPress={onPressAction}>
-        <Text style={styles.creatureBtnText}>
-          {isCoolingDown
-            ? t.creaturePopupWait
-            : req === 'water'
-              ? t.creaturePopupWaterFlower
-              : t.creaturePopupFeedAnimal}
-        </Text>
-      </TouchableOpacity>
+      <View style={styles.actions}>
+        <TouchableOpacity
+          style={[styles.actionButton, styles.observeButton]}
+          onPress={handleObserve}
+          disabled={observed}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: observed }}
+        >
+          <Text style={[styles.observeButtonText, observed && styles.observeButtonTextDone]}>
+            {observed ? '✓' : '◉'} {t.creatureEncounterObserve}
+          </Text>
+        </TouchableOpacity>
 
-      <TouchableOpacity onPress={onClose} style={{ padding: 10 }}>
-        <Text style={{ color: 'rgba(255,255,255,0.3)', fontSize: 13 }}>{t.creaturePopupClose}</Text>
-      </TouchableOpacity>
-    </View>
+        <TouchableOpacity
+          style={[styles.actionButton, styles.careButton]}
+          onPress={handleCare}
+          disabled={isFeeding}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: isFeeding }}
+        >
+          <Text style={styles.careButtonText}>
+            {isCoolingDown
+              ? t.creaturePopupWait
+              : req === 'water'
+                ? t.creaturePopupWaterFlower
+                : t.creaturePopupFeedAnimal}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </EncounterScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
-  creaturePopup: {
-    position: 'absolute',
-    bottom: 100,
-    left: 20,
-    right: 20,
-    backgroundColor: '#0f1a0f',
-    borderRadius: 16,
-    padding: 20,
+  resourceRow: {
+    minHeight: 28,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#2d6a3f',
-    zIndex: 2100,
-    elevation: 2100,
-  },
-  creatureName: {
-    fontSize: 18,
-    color: '#e8e4d8',
-    fontWeight: '500',
-    marginBottom: 4,
-  },
-  creatureReward: {
-    fontSize: 14,
-    color: '#e8c97a',
-    marginBottom: 16,
+    justifyContent: 'center',
+    marginBottom: 8,
   },
   waterText: {
-    fontSize: 13,
+    fontSize: 14,
     color: '#7ab8f5',
-    marginBottom: 8,
+    fontWeight: '600',
   },
   feedText: {
-    fontSize: 13,
+    fontSize: 14,
     color: '#d4b896',
-    marginBottom: 8,
-  },
-  creatureBtn: {
-    backgroundColor: '#2d6a3f',
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 32,
-    marginBottom: 8,
-  },
-  creatureBtnText: {
-    color: 'white',
-    fontSize: 15,
     fontWeight: '600',
+  },
+  observationCard: {
+    alignSelf: 'stretch',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(121, 190, 132, 0.38)',
+    backgroundColor: 'rgba(72, 125, 82, 0.16)',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    marginBottom: 14,
+  },
+  observation: {
+    color: '#bfd3c1',
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+  },
+  actionButton: {
+    flex: 1,
+    minHeight: 52,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  observeButton: {
+    backgroundColor: '#17271c',
+    borderWidth: 1,
+    borderColor: '#42614a',
+  },
+  observeButtonText: {
+    color: '#bfdbc4',
+    fontSize: 14,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  observeButtonTextDone: {
+    color: '#80b889',
+  },
+  careButton: {
+    backgroundColor: '#91dc86',
+  },
+  careButtonText: {
+    color: '#102114',
+    fontSize: 14,
+    fontWeight: '800',
+    textAlign: 'center',
   },
   feedingBarBg: {
     width: '100%',

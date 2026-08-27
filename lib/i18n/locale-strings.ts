@@ -122,6 +122,9 @@ export interface LocaleStrings {
   creaturePopupWaterFlower: string;
   creaturePopupFeedAnimal: string;
   creaturePopupClose: string;
+  creatureEncounterEyebrow: string;
+  creatureEncounterObserve: string;
+  creatureEncounterObserved: string;
   diaryCareTitle: string;
   diaryEmpty: string;
   diaryFirstSeen: string;
