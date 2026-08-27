@@ -2,6 +2,7 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -11,11 +12,23 @@ import { StyleSheet, View } from 'react-native';
 import HomeScreenDevTools, {
   type HomeScreenDevToolsProps,
 } from '../../components/home/HomeScreenDevTools';
+import { subscribeSaveSnapshots } from '../storage/storage';
+import { recordDevScenarioSaveSnapshot } from './devScenarioStorage';
 
 const DevToolsHostStateContext = createContext<HomeScreenDevToolsProps | null>(null);
 const DevToolsHostSetterContext = createContext<
   ((host: HomeScreenDevToolsProps | null) => void) | null
 >(null);
+
+function DevScenarioTracker() {
+  useEffect(() => {
+    if (!__DEV__) return;
+    return subscribeSaveSnapshots((save) => {
+      void recordDevScenarioSaveSnapshot(save);
+    });
+  }, []);
+  return null;
+}
 
 export function DevToolsHostProvider({ children }: { children: ReactNode }) {
   const [host, setHostState] = useState<HomeScreenDevToolsProps | null>(null);
@@ -25,7 +38,10 @@ export function DevToolsHostProvider({ children }: { children: ReactNode }) {
   const setter = useMemo(() => setHost, [setHost]);
   return (
     <DevToolsHostSetterContext.Provider value={setter}>
-      <DevToolsHostStateContext.Provider value={host}>{children}</DevToolsHostStateContext.Provider>
+      <DevToolsHostStateContext.Provider value={host}>
+        {children}
+        <DevScenarioTracker />
+      </DevToolsHostStateContext.Provider>
     </DevToolsHostSetterContext.Provider>
   );
 }

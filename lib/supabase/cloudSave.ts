@@ -36,12 +36,11 @@ function notifyCloudSaveReconciled(): void {
   }
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 export function resetCloudSyncSession(): void {
   cloudReconcileDone = false;
+  if (scheduledPushTimer) clearTimeout(scheduledPushTimer);
+  scheduledPushTimer = null;
+  pendingPushSave = null;
 }
 
 async function readLastSyncUserId(): Promise<string | null> {

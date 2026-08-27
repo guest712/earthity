@@ -130,8 +130,244 @@ try {
     recordFirstAnomalyDigitalTrace,
     recordFirstAnomalyVerifiedCleanup,
   } = require('../features/storyQuests/firstAnomaly/firstAnomaly.logic.ts');
+  const {
+    DEV_SCENARIO_DEFINITIONS,
+    observeDevScenarioSave,
+  } = require('../lib/dev/devScenarioDefinitions.ts');
+  const {
+    applyWeatherPreview,
+    applyWeatherToSolarCycle,
+    coarseWeatherCoordinate,
+    parseOpenMeteoWeatherResponse,
+  } = require('../lib/world/regionalWeather.ts');
 
   const now = 10_000;
+
+  // --- DEV Scenario Lab: deterministic checkpoints and assertions ---------
+
+  const scenarioBase = {
+    onboarded: false,
+    welcomeVideoSeen: false,
+    starterAvatarChosen: false,
+    tutorialCompleted: false,
+    tutorialStep: 'eva_wakeup',
+    tutorialVersion: 0,
+    tutorialChapter: 'awakening',
+    completedTutorialSteps: [],
+    claimedTutorialRewards: [],
+    claimedAchievementRewards: [],
+    unlockedFeatures: [],
+    seenContextHints: [],
+    firstRealActionState: 'not_started',
+    energy: { current: 5, max: 5, updatedAt: now, regenEnabled: false },
+    homeJourney: {
+      digitalTracesCollected: 0,
+      homeOrigin: 'unselected',
+      homeUnlockedAt: null,
+      firstRestAt: null,
+    },
+    homeRoom: { shell: 'empty', placed: [] },
+    crafted: {},
+    storyQuests: {
+      firstAnomaly: {
+        stage: 'dormant',
+        pressure: 0,
+        digitalTraces: 0,
+        verifiedCleanups: 0,
+        spawn: null,
+        cleansedCount: 0,
+      },
+    },
+    deeds: 0,
+    outdoorDeeds: 0,
+    homeDeeds: 0,
+    petDeeds: 0,
+    testDeeds: 0,
+    dobri: 0,
+    totalDobri: 0,
+    xp: 0,
+    unlockedTitles: [],
+    resources: {
+      water: 0,
+      feed: 0,
+      glue: 0,
+      fertilizer: 0,
+      trash: { paper: 0, plastic: 0, glass: 0, bio: 0 },
+    },
+  };
+
+  assert.equal(DEV_SCENARIO_DEFINITIONS.length, 5);
+  for (const definition of DEV_SCENARIO_DEFINITIONS) {
+    const prepared = {
+      ...scenarioBase,
+      ...definition.prepare(scenarioBase, now),
+    };
+    assert.equal(
+      definition.readiness(prepared).every((item) => item.pass),
+      true,
+      `${definition.id} must prepare a valid checkpoint`
+    );
+    const baseline = observeDevScenarioSave(prepared);
+    let completed;
+    switch (definition.id) {
+      case 'tutorial_cleanup_reward':
+        completed = {
+          ...prepared,
+          tutorialStep: 'reward_dobri',
+          claimedTutorialRewards: [...prepared.claimedTutorialRewards, 'first_trace'],
+          dobri: prepared.dobri + 10,
+          totalDobri: prepared.totalDobri + 10,
+          xp: prepared.xp + 5,
+          resources: {
+            ...prepared.resources,
+            trash: {
+              ...prepared.resources.trash,
+              paper: prepared.resources.trash.paper + 4,
+              plastic: prepared.resources.trash.plastic + 3,
+            },
+          },
+        };
+        break;
+      case 'energy_final_trace':
+        completed = {
+          ...prepared,
+          energy: { ...prepared.energy, current: 0 },
+          homeJourney: {
+            ...prepared.homeJourney,
+            digitalTracesCollected: 3,
+            homeUnlockedAt: now + 1,
+          },
+          unlockedFeatures: [...prepared.unlockedFeatures, 'home'],
+        };
+        break;
+      case 'home_workbench_placement':
+        completed = {
+          ...prepared,
+          homeRoom: {
+            ...prepared.homeRoom,
+            placed: [
+              {
+                id: 'scenario-workbench-1',
+                itemId: 'workbench',
+                mount: 'floor',
+                gridX: 2,
+                gridY: 2,
+                rotation: 0,
+              },
+            ],
+          },
+          crafted: { ...prepared.crafted, workbench: 0 },
+          unlockedFeatures: [...prepared.unlockedFeatures, 'workbench'],
+        };
+        break;
+      case 'achievement_first_deed':
+        completed = {
+          ...prepared,
+          deeds: 1,
+          dobri: prepared.dobri + 10,
+          claimedAchievementRewards: ['first_deed'],
+        };
+        break;
+      case 'first_anomaly_omen':
+        completed = {
+          ...prepared,
+          storyQuests: {
+            ...prepared.storyQuests,
+            firstAnomaly: {
+              ...prepared.storyQuests.firstAnomaly,
+              stage: 'omen',
+              pressure: 6,
+              omenSeenAt: now + 1,
+            },
+          },
+        };
+        break;
+      default:
+        throw new Error(`Unhandled DEV scenario ${definition.id}`);
+    }
+    assert.equal(
+      definition.outcome(completed, baseline).every((item) => item.pass),
+      true,
+      `${definition.id} must recognize its expected result`
+    );
+  }
+  const energyScenario = DEV_SCENARIO_DEFINITIONS.find(
+    (definition) => definition.id === 'energy_final_trace'
+  );
+  const pollutedEnergySave = {
+    ...scenarioBase,
+    crafted: { workbench: 3 },
+    homeRoom: {
+      shell: 'ruin',
+      placed: [
+        {
+          id: 'old-workbench',
+          itemId: 'workbench',
+          mount: 'floor',
+          gridX: 0,
+          gridY: 0,
+          rotation: 0,
+        },
+      ],
+    },
+    unlockedFeatures: ['home', 'workbench', 'shop'],
+  };
+  const cleanEnergyCheckpoint = {
+    ...pollutedEnergySave,
+    ...energyScenario.prepare(pollutedEnergySave, now),
+  };
+  assert.equal(cleanEnergyCheckpoint.crafted.workbench, 0);
+  assert.equal(
+    cleanEnergyCheckpoint.homeRoom.placed.some((item) => item.itemId === 'workbench'),
+    false,
+    'energy checkpoint must remove old workbench paths that re-unlock Home during normalization'
+  );
+
+  // --- Real regional weather normalization + solar composition ------------
+
+  const liveRain = parseOpenMeteoWeatherResponse(
+    {
+      current: {
+        weather_code: 61,
+        temperature_2m: 9.5,
+        precipitation: 2.4,
+        rain: 1.8,
+        showers: 0.6,
+        snowfall: 0,
+        cloud_cover: 91,
+        visibility: 4_500,
+        wind_speed_10m: 22,
+        wind_direction_10m: 275,
+      },
+    },
+    now
+  );
+  assert.equal(liveRain.condition, 'rain');
+  assert.equal(liveRain.cloudCover, 0.91);
+  assert.equal(liveRain.rain, 2.4);
+  assert.equal(liveRain.source, 'live');
+  assert.ok(liveRain.intensity > 0.5);
+
+  const fog = parseOpenMeteoWeatherResponse(
+    { current: { weather_code: 45, cloud_cover: 100, visibility: 700 } },
+    now
+  );
+  assert.equal(fog.condition, 'fog');
+  assert.ok(fog.fogDensity > 0.8);
+
+  const realDay = resolveSolarCycle(new Date('2026-08-26T12:00:00Z'), 52.52, 13.41);
+  const rainyDay = applyWeatherToSolarCycle(realDay, liveRain);
+  assert.equal(rainyDay.elevationDeg, realDay.elevationDeg);
+  assert.equal(rainyDay.azimuthDeg, realDay.azimuthDeg);
+  assert.notDeepEqual(rainyDay.colors.skyTop, realDay.colors.skyTop);
+  assert.ok(rainyDay.colors.worldTintAlpha > realDay.colors.worldTintAlpha);
+
+  const stormPreview = applyWeatherPreview(liveRain, 'storm');
+  assert.equal(stormPreview.condition, 'storm');
+  assert.equal(stormPreview.source, 'preview');
+  assert.ok(stormPreview.windSpeedKmh >= 48);
+  assert.equal(coarseWeatherCoordinate(52.52083), 52.52);
+
   assert.equal(TRASH_PICKUP_AMOUNT, 1, 'a digital trace must grant one material');
   assert.equal(BIO_PICKUP_AMOUNT, 1, 'a digital bio trace must grant one material');
   assert.equal(
@@ -397,6 +633,18 @@ assert.deepEqual(mapLayerVisibilityForZoom(14.2), {
   assert.ok(
     waterAppearance.reflectionTranslate.every(Number.isFinite),
     'water reflection direction must always be finite'
+  );
+  const rainyWaterAppearance = mapLibreWaterAppearance(
+    resolveSolarCycle(new Date('2026-08-15T12:00:00.000Z'), 52.52, 13.405),
+    liveRain
+  );
+  assert.ok(
+    rainyWaterAppearance.shimmerAmplitude > waterAppearance.shimmerAmplitude,
+    'real rain must increase ambient water ripples'
+  );
+  assert.ok(
+    rainyWaterAppearance.reflectionOpacity < waterAppearance.reflectionOpacity,
+    'heavy cloud cover must soften celestial water reflection'
   );
   const realSolarCycle = resolveSolarCycle(
     new Date('2026-08-15T12:00:00.000Z'),

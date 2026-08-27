@@ -210,6 +210,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const enterDevOfflinePlay = useCallback(() => {
     if (!__DEV__) return;
+    resetCloudSyncSession();
     setDevOfflinePlay(true);
     setAccessToken(null);
     if (__DEV__) console.log('[auth] dev offline play — local save only, no cloud');
@@ -229,7 +230,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signOut,
       enterDevOfflinePlay,
     }),
-    [accessToken, devOfflinePlay, enterDevOfflinePlay, isAppUnlocked, isHydrating, signIn, signUp, signOut]
+    [accessToken, enterDevOfflinePlay, isAppUnlocked, isHydrating, signIn, signUp, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
